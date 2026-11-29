@@ -438,6 +438,48 @@ table.tbl .td-unit{font-weight:600}
 }
 /* count-up helper */
 .cu{display:inline}
+
+/* ================= پنل ساکنین — پوسته‌ی کاملاً جدا از پنل مدیریت ================= */
+#r-top{display:none}
+#app.resident .sidebar{display:none!important}
+#app.resident .topbar{display:none!important}
+#app.resident .scrim{display:none}
+#app.resident #r-top{display:flex}
+#app.resident .main{margin:0!important;width:100%!important}
+#app.resident .content{padding-top:84px}
+#app.resident{--gold:#2dd4bf;--gold-dim:rgba(45,212,191,.12);--gold-l:#5eead4;--gold-soft:rgba(45,212,191,.08)}
+#r-top{position:fixed;top:0;right:0;left:0;z-index:60;height:64px;align-items:center;gap:18px;padding:0 20px;
+  background:linear-gradient(180deg,var(--surface) 0%,var(--surface) 85%,transparent);border-bottom:1px solid var(--border);
+  box-shadow:0 8px 30px rgba(0,0,0,.25)}
+.rt-brand{display:flex;align-items:center;gap:10px}
+.rt-logo{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-weight:800;font-size:15px;
+  background:linear-gradient(135deg,#2dd4bf,#0ea5e9);color:#04211d;box-shadow:0 4px 14px rgba(45,212,191,.35)}
+.rt-bt{font-size:14px;font-weight:800;line-height:1.2}
+.rt-bs{font-size:10.5px;color:var(--muted)}
+.rt-tabs{display:flex;gap:6px;flex:1;overflow-x:auto;scrollbar-width:none}
+.rt-tabs::-webkit-scrollbar{display:none}
+.rt-tab{display:inline-flex;align-items:center;height:36px;padding:0 16px;border-radius:20px;border:1px solid var(--border);background:var(--bg-2);color:var(--text-2);
+  font-size:13px;font-weight:600;white-space:nowrap;transition:all .15s}
+.rt-tab .ic{width:15px;height:15px;flex:0 0 auto}
+.rt-tab:hover{border-color:#2dd4bf66}
+.rt-tab.active{background:rgba(45,212,191,.14);border-color:transparent;color:#5eead4}
+.rt-user{display:flex;align-items:center;gap:12px}
+.rt-name{font-size:13px;font-weight:600;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rt-out{height:34px;padding:0 14px;border-radius:10px;border:1px solid rgba(248,113,113,.35);background:rgba(248,113,113,.08);color:#f87171;font-size:12.5px;font-weight:600;transition:all .15s}
+.rt-out:hover{background:rgba(248,113,113,.16)}
+/* کارت‌های حساب ساکن */
+.r-hero{background:linear-gradient(135deg,rgba(45,212,191,.10),rgba(14,165,233,.06));border:1px solid rgba(45,212,191,.28)!important}
+.r-hero .rh-val{font-size:clamp(26px,5vw,38px);font-weight:800;color:#5eead4}
+.r-bal{display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-radius:var(--r-sm);
+  background:var(--bg-2);border:1px solid var(--border);margin-top:10px}
+.r-bal .rb-l{font-size:13px;color:var(--text-2);font-weight:600}
+.r-bal .rb-v{font-size:15px;font-weight:800;font-variant-numeric:tabular-nums}
+@media(max-width:640px){
+  #r-top{padding:0 12px;gap:10px}
+  .rt-name{display:none}
+  .rt-tab{height:32px;padding:0 12px;font-size:12px}
+  #app.resident .content{padding-top:74px}
+}
 </style>
 </head>
 <body>
@@ -497,6 +539,12 @@ table.tbl .td-unit{font-weight:600}
   </aside>
 
   <div class="main">
+    <!-- پوسته‌ی اختصاصی ساکن (کاملاً جدا از پنل مدیریت) -->
+    <header id="r-top">
+      <div class="rt-brand"><div class="rt-logo">۴۹</div><div><div class="rt-bt">ساختمان ۴۹</div><div class="rt-bs">پنل ساکنین</div></div></div>
+      <nav class="rt-tabs" id="rt-tabs"></nav>
+      <div class="rt-user"><div class="rt-name" id="rt-name">—</div><button class="rt-out" id="rt-logout">خروج</button></div>
+    </header>
     <header class="topbar">
       <button class="tb-btn tb-burger" id="burger" aria-label="منو"><svg class="ic" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
       <button class="tb-btn" id="collapse-btn" aria-label="جمع کردن منو" style="display:none"><svg class="ic" viewBox="0 0 24 24"><path d="M3 12h18M9 6l-6 6 6 6"/></svg></button>
@@ -666,7 +714,7 @@ B49.doLogin = async (signup) => {
       if(!data.session){ err.textContent='ثبت‌نام شد. اگر تأیید ایمیل لازم است، پس از آن وارد شوید؛ سپس از داشبورد کد اختصاصی واحد را وارد کنید.'; err.classList.add('show'); return; }
       await B49.loadProfile(data.session.user);
       const code=$('#su-code')?$('#su-code').value.trim():'';
-      if(code){ const lr=await B49.api.rpc('link_unit_by_code',{p_code:code}); if(lr!==null&&lr!==false){ await B49.loadProfile(data.session.user); B49.toast('به واحد متصل شدید.','ok'); } }
+      if(code){ const lr=await B49.linkByCode(code); if(lr!==null&&lr!==undefined){ await B49.loadProfile(data.session.user); B49.toast('به واحد متصل شدید.','ok'); } }
       B49.afterAuth();
     } else {
       const {data,error}=await B49.sb.auth.signInWithPassword({email,password:pass});
@@ -679,7 +727,17 @@ B49.doLogin = async (signup) => {
 };
 B49.afterAuth = async () => {
   B49.showApp();
-  B49.renderNav();
+  // جداسازی کامل پوسته‌ها: ساکن → پوسته‌ی اختصاصی ساکنین، مدیر → پنل مدیریتی
+  const member = !B49.isAdmin();
+  $('#app').classList.toggle('resident', member);
+  if(member){
+    const n=$('#rt-name'); if(n) n.textContent=(B49.profile&&B49.profile.full_name)||(B49.user&&B49.user.email)||'—';
+    const lo=$('#rt-logout'); if(lo) lo.onclick=()=>B49.logout();
+    B49.renderResNav();
+    if(!['r-home','r-rules'].includes(B49._state.route||'')) B49._state.route='r-home';
+  } else {
+    B49.renderNav();
+  }
   B49.fillUserChip();
   // first-admin bootstrap
   try { const ex = await B49.api.rpc('admin_exists'); if(ex===false){ B49.offerClaimAdmin(); } } catch(e){}
@@ -786,12 +844,8 @@ B49.NAV = [
   { g:'مدیریت', admin:true, items:[
     {id:'users',label:'کاربران و مدیران',ic:IC.settings},
   ]},
-  { g:'ساکنین', items:[
-    {id:'my-unit',label:'واحد من',ic:IC.units,member:true},
-    {id:'rules',label:'قوانین آپارتمان‌نشینی',ic:IC.doc},
-  ]},
-  { g:'تنظیمات', items:[
-    {id:'settings',label:'تنظیمات',ic:IC.settings},
+  { g:'تنظیمات', admin:true, items:[
+    {id:'settings',label:'تنظیمات ساختمان',ic:IC.settings},
   ]},
 ];
 // مسیرهای فقط‌مدیر — ساکن به این صفحات هدایت نمی‌شود
@@ -925,7 +979,17 @@ B49.fillUserChip = () => {
   $('#collapse-btn').style.display = window.innerWidth>1024?'grid':'none';
 };
 B49.setTitle = (title,crumb) => { $('#page-title').textContent=title; $('#page-crumb').textContent=crumb; };
-B49.markNav = (route) => { $$('.nav-item').forEach(n=>n.classList.toggle('active', n.dataset.route===route || (route.startsWith('unit')&&n.dataset.route==='units'))); };
+B49.markNav = (route) => { $$('.nav-item').forEach(n=>n.classList.toggle('active', n.dataset.route===route || (route.startsWith('unit')&&n.dataset.route==='units'))); $$('.rt-tab').forEach(b=>b.classList.toggle('active', b.dataset.route===route)); };
+/* ---- ناوبری پنل ساکنین (پوسته‌ی جدا) ---- */
+B49.RES_NAV = [
+  {id:'r-home',label:'حساب و کتاب من',ic:'coins'},
+  {id:'r-rules',label:'قوانین آپارتمان‌نشینی',ic:'doc'},
+];
+B49.renderResNav = () => {
+  const t=$('#rt-tabs'); if(!t) return;
+  t.innerHTML = B49.RES_NAV.map(n=>`<button class="rt-tab" data-route="${n.id}">${svg(IC[n.ic])}<span style="margin-right:6px">${n.label}</span></button>`).join('');
+  $$('.rt-tab',t).forEach(b=>b.onclick=()=>B49.go(b.dataset.route));
+};
 
 B49.TITLES = {
   dashboard:['داشبورد','نمای کلی / داشبورد'],
@@ -939,6 +1003,8 @@ B49.TITLES = {
   reports:['گزارش‌ها','تحلیل / گزارش‌ها'],
   users:['کاربران و مدیران','مدیریت / کاربران'],
   'my-unit':['واحد من','ساکنین / واحد من'],
+  'r-home':['حساب و کتاب من','پنل ساکنین / حساب و کتاب'],
+  'r-rules':['قوانین آپارتمان‌نشینی','پنل ساکنین / قوانین'],
   rules:['قوانین آپارتمان‌نشینی','ساکنین / قوانین'],
   settings:['تنظیمات','تنظیمات / عمومی'],
 };
@@ -958,8 +1024,15 @@ B49.route = () => {
   B49._state.route = r;
   B49.destroyCharts();
   let base = r.split('/')[0];
-  // گارد دسترسی: صفحات مدیریتی فقط برای مدیر — ساکن به داشبورد برمی‌گردد
-  if((B49.ADMIN_ROUTES||[]).includes(base) && !B49.isAdmin()){ r='dashboard'; B49._state.route='dashboard'; base='dashboard'; }
+  // جداسازی کامل مسیرها: ساکن فقط r-home/r-rules — هر چیز دیگر به حساب و کتاب من برمی‌گردد؛ مدیر به مسیرهای ساکن راه ندارد
+  if(!B49.isAdmin()){
+    if(base!=='r-home' && base!=='r-rules'){
+      r = ({dashboard:'r-home','my-unit':'r-home',rules:'r-rules',settings:'r-home'})[base] || 'r-home';
+      B49._state.route=r; base=r;
+    }
+  } else if(base==='r-home'||base==='r-rules'){
+    r='dashboard'; B49._state.route='dashboard'; base='dashboard';
+  }
   const t = B49.TITLES[base] || ['ساختمان ۴۹','ساختمان ۴۹'];
   B49.setTitle(t[0], t[1]); B49.markNav(base);
   const c = $('#content');
@@ -977,9 +1050,25 @@ B49.residentInfoCard = () => {
   return `<div class="card card-pad" style="margin-top:16px"><h3 style="margin:0 0 10px;font-size:14px">اطلاعات عمومی ساختمان</h3><div style="display:flex;flex-direction:column">${rows.map(r=>`<div class="fund-row"><span class="fr-l">${r[0]}</span><span class="fr-v"${r[2]?' dir="ltr"':''}>${r[1]}</span></div>`).join('')}</div></div>`;
 };
 B49.linkCodeBox = (after) => `<div class="card card-pad" style="max-width:560px;margin:${after?'16px':'0'} auto"><h3 style="margin:0 0 10px;font-size:15px">اتصال به واحد</h3><p class="sec" style="font-size:12.5px;margin:0 0 12px">کد اختصاصی واحد خود را از مدیر ساختمان بگیرید و اینجا وارد کنید تا اطلاعات مالی واحدتان نمایش داده شود.</p><div class="field"><label>کد اختصاصی واحد</label><input id="rh-code" type="text" dir="ltr" placeholder="B49-XXXXXX"></div><button class="btn primary" id="rh-link" style="margin-top:12px">اتصال به واحد</button></div>`;
+B49.linkByCode = async (code) => {
+  // اتصال با کد اختصاصی + پیام خطای فارسی و قابل‌فهم برای هر حالت
+  const {data,error} = await B49.sb.rpc('link_unit_by_code',{p_code:String(code||'').trim()});
+  if(error){
+    console.error('[link_unit_by_code]',error);
+    const m=String(error.message||''); let fa;
+    if(/record_id/.test(m)) fa='نسخه‌ی قبلی مهاجرت v6 روی دیتابیس اجرا شده است — فایل اصلاح‌شده‌ی migration_v6_users_access_codes.sql را یک بار دیگر اجرا کنید.';
+    else if(error.code==='42883'||/does not exist|could not find the function|schema cache/i.test(m)) fa='مهاجرت v6 هنوز روی دیتابیس اجرا نشده است (SQL Editor → migration_v6_users_access_codes.sql).';
+    else if(/کد دسترسی معتبر نیست/i.test(m)) fa='کد دسترسی معتبر نیست — کد را از مدیر ساختمان بگیرید.';
+    else if(/ابتدا وارد حساب/i.test(m)) fa='ابتدا وارد حساب شوید.';
+    else fa=m;
+    B49.toast(fa,'err');
+    return null;
+  }
+  return data;
+};
 B49.bindLinkCode = () => { const btn=$('#rh-link'); if(!btn) return; btn.onclick=async()=>{ const code=$('#rh-code').value.trim(); if(!code){ B49.toast('کد را وارد کنید.','err'); return; } btn.disabled=true;
-  const res=await B49.api.rpc('link_unit_by_code',{p_code:code});
-  if(res!==null&&res!==false){ B49.toast('به واحد متصل شدید.','ok'); await B49.loadProfile(B49.user); await B49.loadCache(); B49.reroute(); } else btn.disabled=false; }; };
+  const res=await B49.linkByCode(code);
+  if(res!==null&&res!==undefined){ B49.toast('به واحد متصل شدید.','ok'); await B49.loadProfile(B49.user); await B49.loadCache(); B49.reroute(); } else btn.disabled=false; }; };
 B49.residentHome = function(c){
   if(!B49.cache){ c.innerHTML=B49.skeleton(4); B49.loadCache().then(()=>B49.residentHome(c)); return; }
   const mine=B49.cache.units||[]; const p=B49.profile||{};
@@ -1051,9 +1140,9 @@ B49.memberProfile = function(c){
   const sv=$('#mp-save'); if(sv) sv.onclick=async()=>{ sv.disabled=true; const res=await B49.api.update('profiles',p.id,{phone:$('#mp-phone').value.trim()}); if(res){ B49.toast('ذخیره شد.','ok'); await B49.loadProfile(B49.user); await B49.loadCache(); } sv.disabled=false; };
   B49.bindLinkCode();
 };
-B49.PAGES.rules = function(c){
+B49.rulesHtml = () => {
   const sec=(t,body)=>`<div class="card card-pad" style="margin-bottom:14px"><h3 style="margin:0 0 10px;font-size:15px">${t}</h3><div style="font-size:13.5px;line-height:2.1;color:var(--text)">${body}</div></div>`;
-  c.innerHTML=`<div class="page-head"><div><h2>قوانین آپارتمان‌نشینی</h2><p>خلاصه‌ی قواعد قانونی و عرفی همزیستی در ساختمان چندواحدی.</p></div></div>
+  return `<div class="page-head"><div><h2>قوانین آپارتمان‌نشینی</h2><p>خلاصه‌ی قواعد قانونی و عرفی همزیستی در ساختمان چندواحدی.</p></div></div>
   ${sec('۱) مبنای قانونی',`<p>اداره‌ی ساختمان‌های چندواحدی در ایران تابع <b>«قانون نحوه اداره امور ساختمان‌های بزرگ»</b> (مصوب ۱۳۴۵ با اصلاحات بعدی) است که ساختمان‌های سه واحد و بالاتر را در بر می‌گیرد. در این قانون، سهم هر مالک از مشاعات با مفهوم <b>«حق امتیاز»</b> تعیین می‌شود که در سند رسمی مالکیت هر واحد درج می‌شود و مبنای تقسیم مخارج مشترک است.</p>`)}
   ${sec('۲) مخارج و شارژ مشترک',`<p>هزینه‌های نگهداری و اداره‌ی مشاعات — نظافت، تأسیسات و آسانسور، روشنایی مشترک، شب‌کاری یا نگهبانی، بیمه و تعمیرات اساسی — به نسبت حق امتیاز مالکان تقسیم می‌شود. در نبود حق امتیاز در سند، مالکان با توافق‌نامه‌ی کتبی (یا اکثریت قائلین) مبنای تقسیم را مشخص می‌کنند؛ عمل این ساختمان بر مبنای متراژ واحدها و تصمیم مدیر است که در سامانه ثبت می‌شود.</p><p>پرداخت شارژ به‌موقع تکلیف همه‌ی مالکان و ساکنان است. صورتحساب هر دوره در همین سامانه صادر و قابل مشاهده است.</p>`)}
   ${sec('۳) اداره‌ی ساختمان و مجمع مالکان',`<p>تصمیم‌های مهم ساختمان (تعیین مدیر، تعمیرات اساسی، تغییر کاربری مشاعات) در مجمع مالکان گرفته می‌شود و مطابق قانون، <b>اکثریت قائلین به حق امتیاز</b> معیار تصمیم است. مالکان می‌توانند یک نفر را به‌عنوان <b>مدیر ساختمان</b> برای مدت معین انتخاب کنند؛ مدیر نماینده‌ی مالکان در اجرای تصمیمات مجمع است.</p>`)}
@@ -1062,6 +1151,42 @@ B49.PAGES.rules = function(c){
   ${sec('۶) مسئولیت خسارات',`<p>هر ساکن یا مالکی که به دلیل بی‌احتیاطی، بی‌احتیاطی ترکیبی یا اقدام غیرمجاز به مشاعات یا واحد دیگری خسارت وارد کند، مسئول جبران آن است (قاعده‌ی ضمان در قانون مدنی). خسارت ناشی از فرسودگی تأسیسات مشترک، هزینه‌ی مشاع مالکان است و از محل صندوق عمرانی پرداخت می‌شود.</p>`)}
   ${sec('۷) مستاجران',`<p>مسئولیت پرداخت شارژ در دوره‌ی اجاره، طبق قرارداد اجاره بین موجر و مستاجر تعیین می‌شود و بهتر است به‌صورت کتبی و صریح ذکر گردد. مستاجر موظف است مقررات ساختمان را رعایت کند و در پایان اجاره، واحد را به وضعیت مندرج در قرارداد تحویل دهد.</p>`)}
   <div class="hint" style="background:var(--bg-2);border:1px solid var(--border);font-size:12px;border-radius:9px;padding:10px 12px;line-height:1.9">این متن جنبه‌ی اطلاع‌رسانی عمومی دارد و جایگزین مشاوره‌ی حقوقی نیست؛ در موارد خاص به متن قانون و مشاور حقوقی مراجعه شود.</div>`;
+};
+B49.PAGES['r-rules'] = function(c){
+  if(B49.isAdmin()){ B49.go('dashboard'); return; }
+  c.innerHTML = B49.rulesHtml();
+};
+B49.PAGES.rules = B49.PAGES['r-rules'];
+B49.PAGES['r-home'] = function(c){
+  if(B49.isAdmin()){ B49.go('dashboard'); return; }
+  if(!B49.cache){ c.innerHTML=B49.skeleton(4); B49.loadCache().then(()=>B49.PAGES['r-home'].call(this,c)); return; }
+  const mine=B49.cache.units||[]; const p=B49.profile||{};
+  if(!mine.length){
+    c.innerHTML=`<div class="page-head"><div><h2>حساب و کتاب من</h2><p>سلام${p.full_name?' '+B49.escape(p.full_name):''}! برای نمایش حساب واحد خود، کد اختصاصی را وارد کنید.</p></div></div>`+B49.linkCodeBox(false);
+    B49.bindLinkCode(); return;
+  }
+  const u=mine[0];
+  const bM=B49.unitBalance(u.id,'monthly'), bC=B49.unitBalance(u.id,'construction');
+  const debtM=Math.max(0,bM.bal), debtC=Math.max(0,bC.bal), debt=debtM+debtC;
+  const o=B49.cache.ownerByUnit[u.id]||{};
+  const tx=[
+    ...B49.cache.charges.filter(x=>x.unit_id===u.id).map(x=>({k:'شارژ',m:String(x.jmonth||'—'),d:'—',f:(x.type||'monthly'),a:B49.numOr(x.amount_due,0)})),
+    ...B49.cache.payments.filter(x=>x.unit_id===u.id).map(x=>({k:'پرداخت',m:'—',d:B49.fmtDate(x.payment_date),f:(x.type||'monthly'),a:B49.numOr(x.amount,0)})),
+  ].sort((a,b)=>String(b.m).localeCompare(String(a.m)));
+  c.innerHTML=`<div class="page-head"><div><h2>حساب و کتاب من</h2><p>سلام${p.full_name?' '+B49.escape(p.full_name):''} — خلاصه‌ی وضعیت مالی واحد ${B49.faDigits(u.number)}.</p></div></div>
+  <div class="card card-pad r-hero" style="margin-bottom:14px">
+    <div class="row" style="justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:10px">
+      <div><div style="font-size:12.5px;color:var(--text-2)">مجموع بدهی فعلی — واحد ${B49.faDigits(u.number)}</div><div class="rh-val" style="margin-top:6px">${B49.fmt(debt,true)}</div></div>
+      <div style="text-align:left;font-size:12px;color:var(--text-2)">مالک: ${o.name||'—'}<br>${B49.faDigits(u.area||0)} متر²</div>
+    </div>
+    <div class="r-bal"><span class="rb-l">صندوق ماهانه</span><span class="rb-v" style="color:${debtM>0?'var(--danger)':'var(--success)'}">${B49.fmt(debtM,true)}</span></div>
+    <div class="r-bal"><span class="rb-l">صندوق عمرانی</span><span class="rb-v" style="color:${debtC>0?'var(--danger)':'var(--success)'}">${B49.fmt(debtC,true)}</span></div>
+    <div class="row" style="gap:10px;margin-top:14px"><button class="btn primary" onclick="B49._unitStatement(${u.id})">گردش کامل و خروجی PDF</button></div>
+  </div>
+  <div class="card card-pad" style="margin-bottom:14px"><h3 style="margin:0 0 10px;font-size:14.5px">گردش حساب (۱۸ مورد اخیر)</h3>
+    ${tx.length?`<div class="tbl-scroll" style="max-height:420px"><table class="tbl"><thead><tr><th>نوع</th><th>دوره</th><th>تاریخ</th><th>صندوق</th><th class="amt">مبلغ</th></tr></thead><tbody>${tx.slice(0,18).map(t=>`<tr><td>${t.k}</td><td>${t.m!=='—'?B49.faDigits(t.m):'—'}</td><td>${t.d}</td><td>${B49.badge(t.f==='construction'?'عمرانی':'ماهانه',t.f==='construction'?'gold':'neutral')}</td><td class="amt">${B49.fmt(t.a)}</td></tr>`).join('')}</tbody></table></div>`:B49.empty('تراکنشی ثبت نشده است.')}
+  </div>
+  ${B49.residentInfoCard()}`;
 };
 B49.PAGES.dashboard = function(c){
   if(!B49.cache){ c.innerHTML = B49.skeleton(4); B49.loadCache().then(()=>B49.PAGES.dashboard.call(this,c)); return; }
