@@ -520,6 +520,7 @@ table.tbl .td-unit{font-weight:600}
         <div class="field"><label>گذرواژه</label><input id="li-pass" type="password" placeholder="••••••••" autocomplete="current-password"></div>
       </div>
       <button class="btn primary block" id="login-btn" style="height:44px;margin-top:4px"><svg class="ic" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg><span id="login-btn-label">ورود</span></button>
+      <div class="login-switch" style="margin-top:10px"><a id="forgot-link">گذرواژه‌ام را فراموش کرده‌ام</a></div>
       <div class="login-switch" id="login-switch">حساب ندارید؟ <a id="switch-mode">ثبت‌نام ساکن</a></div>
     </div>
   </div>
@@ -655,6 +656,10 @@ const IC = {
 B49.faDigits = s => String(s==null?'':s).replace(/[0-9]/g, d=>'۰۱۲۳۴۵۶۷۸۹'[d]);
 B49.toEn = s => String(s==null?'':s).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
 B49.numOr = (v,d=0)=>{const n=Number(v);return(n===undefined||n===null||isNaN(n))?d:n;};
+// کلید مرتب‌سازی شماره‌ی واحد: ارقام فارسی/عربی → انگلیسی و استخراج عدد (۱۰۱، '101'، '101-A' …)
+B49.unitSortKey = n => { const m=B49.toEn(String(n==null?'':n)).match(/\d+/); return m?parseInt(m[0],10):Number.MAX_SAFE_INTEGER; };
+// مقایسه‌ی قطعی دو واحد بر اساس شماره (عدد، سپس متن) — مرجع یکسان برای همه‌ی لیست‌ها
+B49.unitCmp = (a,b) => (B49.unitSortKey(a)-B49.unitSortKey(b)) || String(a==null?'':a).localeCompare(String(b==null?'':b),'fa');
 // centralized amount formatter (ریال). compact optional.
 B49.fmt = (n, compact=false) => {
   n = B49.numOr(n,0);
@@ -674,7 +679,25 @@ B49.fmtDate = (d) => {
   try { const dt = (typeof d==='string'&&d.length>=10)?d.slice(0,10):new Date(d).toISOString().slice(0,10); const [gy,gm,gd]=dt.split('-').map(Number); const j=jalaali.toJalaali(gy,gm,gd); return B49.faDigits(`${j.jy}/${String(j.jm).padStart(2,'0')}/${String(j.jd).padStart(2,'0')}`); }
   catch(e){ return B49.faDigits(String(d).slice(0,10)); }
 };
-B49.faMsg = m => { if(!m) return 'خطا'; try { return m; } catch(e){ return String(m); } };
+B49.faMsg = m => {
+  if(!m) return 'خطا';
+  const s=String(m);
+  // ترجمه‌ی پیام‌های رایج Supabase/Auth به فارسی؛ بقیه همان متن اصلی
+  const map=[
+    [/rate.?limit|over_email_send_rate_limit|too many/i,'تعداد درخواست‌ها زیاد است — حدود یک ساعت دیگر دوباره تلاش کنید.'],
+    [/at least 6 characters|should be.*password/i,'گذرواژه باید حداقل ۶ کاراکتر باشد.'],
+    [/invalid login credentials/i,'ایمیل یا گذرواژه اشتباه است.'],
+    [/email not confirmed/i,'ایمیل شما هنوز تأیید نشده است — ایمیل تأیید را در صندوق ورودی و پوشه‌ی اسپم بررسی کنید.'],
+    [/user already registered/i,'این ایمیل قبلاً ثبت شده است — وارد شوید یا «فراموشی گذرواژه» را بزنید.'],
+    [/signups not allowed|signup.*disabled/i,'ثبت‌نام جدید در حال حاضر غیرفعال است — با مدیر ساختمان تماس بگیرید.'],
+    [/invalid email|unable to validate email/i,'قالب ایمیل معتبر نیست.'],
+    [/same password|different from the old/i,'گذرواژه جدید باید با گذرواژه قبلی متفاوت باشد.'],
+    [/failed to fetch|networkerror|load failed/i,'ارتباط با سرور برقرار نشد — اینترنت را بررسی کنید.'],
+    [/refresh_token|session missing/i,'نشست شما منقضی شده است — دوباره وارد شوید.'],
+  ];
+  for(const [re,fa] of map){ if(re.test(s)) return fa; }
+  return s;
+};
 B49.escape = s => String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 /* ---- toast ---- */
@@ -712,45 +735,113 @@ B49.showApp = () => { $('#login').style.display='none'; $('#app').classList.add(
 B49.doLogin = async (signup) => {
   const email = $('#li-email').value.trim(), pass = $('#li-pass').value;
   const err = $('#login-err');
-  if(!email||!pass){ err.textContent='ایمیل و گذرواژه را وارد کنید.'; err.classList.add('show'); return; }
+  const fail=(t)=>{ err.textContent=t; err.classList.add('show'); $('#login-btn').disabled=false; $('#login-btn-label').textContent=signup?'ثبت‌نام':'ورود'; };
+  if(!email||!pass){ fail('ایمیل و گذرواژه را وارد کنید.'); return; }
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ fail('قالب ایمیل معتبر نیست.'); return; }
+  if(pass.length<6){ fail('گذرواژه باید حداقل ۶ کاراکتر باشد.'); return; }
   $('#login-btn').disabled = true; $('#login-btn-label').textContent = signup?'در حال ثبت‌نام…':'در حال ورود…';
+  err.classList.remove('show');
   try {
     if(signup){
       const name = $('#su-name-input').value.trim() || email;
       const {data,error}=await B49.sb.auth.signUp({email,password:pass,options:{data:{full_name:name}}});
-      if(error){ err.textContent=B49.faMsg(error.message); err.classList.add('show'); return; }
-      if(!data.session){ err.textContent='ثبت‌نام شد. اگر تأیید ایمیل لازم است، پس از آن وارد شوید؛ سپس از داشبورد کد اختصاصی واحد را وارد کنید.'; err.classList.add('show'); return; }
+      if(error){ fail(B49.faMsg(error.message)); return; }
+      if(!data.session){
+        // حالت «تأیید ایمیل»: ایمیل تأیید/خوش‌آمد برای کاربر ارسال می‌شود
+        err.innerHTML='ثبت‌نام انجام شد ✔ — یک ایمیل تأیید برای شما فرستاده شده است؛ صندوق ورودی و <b>پوشه‌ی اسپم</b> را بررسی کنید (ممکن است چند دقیقه طول بکشد). پس از تأیید وارد شوید و از داشبورد کد اختصاصی واحد را بزنید. اگر ایمیل نرسید، به‌خاطر محدودیت ارسال ایمیل سرویس است — کمی بعد دوباره تلاش کنید یا با مدیر تماس بگیرید.';
+        err.classList.add('show'); return;
+      }
       await B49.loadProfile(data.session.user);
       const code=$('#su-code')?$('#su-code').value.trim():'';
       if(code){ const lr=await B49.linkByCode(code); if(lr!==null&&lr!==undefined){ await B49.loadProfile(data.session.user); B49.toast('به واحد متصل شدید.','ok'); } }
       B49.afterAuth();
     } else {
       const {data,error}=await B49.sb.auth.signInWithPassword({email,password:pass});
-      if(error){ err.textContent=B49.faMsg(error.message); err.classList.add('show'); return; }
-      if(!data.session){ err.textContent='نشست دریافت نشد — ممکن است نیاز به تأیید ایمیل باشد.'; err.classList.add('show'); return; }
+      if(error){ fail(B49.faMsg(error.message)); return; }
+      if(!data.session){ fail('نشست دریافت نشد — ممکن است نیاز به تأیید ایمیل باشد.'); return; }
       await B49.loadProfile(data.session.user); B49.afterAuth();
     }
-  } catch(e){ err.textContent='خطای ارتباط: '+e.message; err.classList.add('show'); }
+  } catch(e){ fail('خطای ارتباط: '+e.message); }
   finally { $('#login-btn').disabled=false; $('#login-btn-label').textContent=signup?'ثبت‌نام':'ورود'; }
 };
+
+/* ---- بازیابی گذرواژه: ارسال ایمیل + فرم تعیین گذرواژه جدید ---- */
+B49.forgotPassword = async () => {
+  if(!B49.sb) return;
+  const email = $('#li-email').value.trim();
+  const err = $('#login-err');
+  if(!email){ err.textContent='ایمیل حساب خود را در فیلد بالا وارد کنید، سپس دوباره اینجا را بزنید تا لینک بازیابی ارسال شود.'; err.classList.add('show'); return; }
+  err.classList.remove('show');
+  const a=$('#forgot-link'); if(a){ a.style.pointerEvents='none'; a.style.opacity='.6'; }
+  try {
+    const {error} = await B49.sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname + '#reset' });
+    if(error){ B49.toast(B49.faMsg(error.message),'err'); return; }
+    B49.toast('ایمیل بازیابی گذرواژه ارسال شد — صندوق ورودی و پوشه‌ی اسپم را بررسی کنید.','ok');
+  } catch(e){ B49.toast('خطای ارتباط: '+e.message,'err'); }
+  finally { if(a){ setTimeout(()=>{ a.style.pointerEvents=''; a.style.opacity=''; },4000); } }
+};
+B49.openResetModal = () => {
+  B49.openModal('تعیین گذرواژه جدید', `
+    <p class="sec" style="font-size:12.5px;margin:0 0 12px">لینک بازیابی شما معتبر است — یک گذرواژه‌ی جدید انتخاب کنید.</p>
+    <div class="field"><label>گذرواژه جدید</label><input id="rp-p1" type="password" autocomplete="new-password" placeholder="حداقل ۶ کاراکتر"></div>
+    <div class="field"><label>تکرار گذرواژه جدید</label><input id="rp-p2" type="password" autocomplete="new-password"></div>
+    <div class="err-box" id="rp-err"></div>`,
+    `<button class="btn ghost" onclick="B49.closeModal()">بعداً</button><button class="btn primary" id="rp-ok">ذخیره گذرواژه</button>`);
+  $('#rp-p1').focus();
+  $('#rp-ok').onclick=async()=>{
+    const p1=$('#rp-p1').value, p2=$('#rp-p2').value, e=$('#rp-err');
+    const fail=(t)=>{ e.textContent=t; e.classList.add('show'); };
+    if(p1.length<6){ fail('گذرواژه باید حداقل ۶ کاراکتر باشد.'); return; }
+    if(p1!==p2){ fail('دو گذرواژه یکسان نیستند.'); return; }
+    e.classList.remove('show'); $('#rp-ok').disabled=true;
+    const {error}=await B49.sb.auth.updateUser({password:p1});
+    if(error){ fail(B49.faMsg(error.message)); $('#rp-ok').disabled=false; return; }
+    B49.toast('گذرواژه با موفقیت تغییر کرد.','ok'); B49.closeModal();
+  };
+};
+/* ---- تغییر گذرواژه برای کاربر واردشده (تنظیمات و پروفایل ساکن) ---- */
+B49.pwChangeBlock = (idPrefix) => `
+  <div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--border)">
+    <div style="font-weight:700;font-size:13.5px;color:var(--text-2);margin-bottom:10px">تغییر گذرواژه</div>
+    <div class="field"><label>گذرواژه جدید</label><input id="${idPrefix}-pw1" type="password" autocomplete="new-password" placeholder="حداقل ۶ کاراکتر"></div>
+    <div class="field"><label>تکرار گذرواژه جدید</label><input id="${idPrefix}-pw2" type="password" autocomplete="new-password"></div>
+    <button class="btn ghost" id="${idPrefix}-pw-save">ذخیره گذرواژه</button>
+  </div>`;
+B49.bindPwChange = (idPrefix) => {
+  const b=$('#'+idPrefix+'-pw-save'); if(!b) return;
+  b.onclick=async()=>{
+    const p1=$('#'+idPrefix+'-pw1').value, p2=$('#'+idPrefix+'-pw2').value;
+    if(p1.length<6){ B49.toast('گذرواژه باید حداقل ۶ کاراکتر باشد.','err'); return; }
+    if(p1!==p2){ B49.toast('دو گذرواژه یکسان نیستند.','err'); return; }
+    b.disabled=true;
+    const {error}=await B49.sb.auth.updateUser({password:p1});
+    if(error){ B49.toast(B49.faMsg(error.message),'err'); }
+    else { B49.toast('گذرواژه با موفقیت تغییر کرد.','ok'); $('#'+idPrefix+'-pw1').value=''; $('#'+idPrefix+'-pw2').value=''; }
+    b.disabled=false;
+  };
+};
 B49.afterAuth = async () => {
-  B49.showApp();
-  // جداسازی کامل پوسته‌ها: ساکن → پوسته‌ی اختصاصی ساکنین، مدیر → پنل مدیریتی
-  const member = !B49.isAdmin();
-  $('#app').classList.toggle('resident', member);
-  if(member){
-    const n=$('#rt-name'); if(n) n.textContent=(B49.profile&&B49.profile.full_name)||(B49.user&&B49.user.email)||'—';
-    const lo=$('#rt-logout'); if(lo) lo.onclick=()=>B49.logout();
-    B49.renderResNav();
-    if(!['r-home','r-rules'].includes(B49._state.route||'')) B49._state.route='r-home';
-  } else {
-    B49.renderNav();
-  }
-  B49.fillUserChip();
-  // first-admin bootstrap
-  try { const ex = await B49.api.rpc('admin_exists'); if(ex===false){ B49.offerClaimAdmin(); } } catch(e){}
-  await B49.loadCache();
-  B49.route();
+  // گارد اجرای موازی: رویداد auth و فراخوانی صریح بعد از لاگین هر دو این را صدا می‌زنند
+  if(B49._aaRunning) return; B49._aaRunning=true;
+  try {
+    B49.showApp();
+    // جداسازی کامل پوسته‌ها: ساکن → پوسته‌ی اختصاصی ساکنین، مدیر → پنل مدیریتی
+    const member = !B49.isAdmin();
+    $('#app').classList.toggle('resident', member);
+    if(member){
+      const n=$('#rt-name'); if(n) n.textContent=(B49.profile&&B49.profile.full_name)||(B49.user&&B49.user.email)||'—';
+      const lo=$('#rt-logout'); if(lo) lo.onclick=()=>B49.logout();
+      B49.renderResNav();
+      if(!['r-home','r-rules'].includes(B49._state.route||'')) B49._state.route='r-home';
+    } else {
+      B49.renderNav();
+    }
+    B49.fillUserChip();
+    // first-admin bootstrap
+    try { const ex = await B49.api.rpc('admin_exists'); if(ex===false){ B49.offerClaimAdmin(); } } catch(e){}
+    await B49.loadCache();
+    B49.route();
+  } finally { B49._aaRunning=false; }
 };
 B49.offerClaimAdmin = async () => {
   const ok = confirm('هنوز هیچ مدیر سیستمی ثبت نشده است. آیا می‌خواهید این حساب به‌عنوان مدیر اول ساخته شود؟');
@@ -789,6 +880,9 @@ B49.loadCache = async () => {
                 byUnit:{}, ownerByUnit:{}, tenantByUnit:{} };
   owners.forEach(o=>{ B49.cache.ownerByUnit[o.unit_id]=o; });
   tenants.forEach(t=>{ B49.cache.tenantByUnit[t.unit_id]=t; });
+  // واحدها همیشه بر اساس شماره‌ی واحد مرتب می‌شوند (نه ترتیب درج/id) —
+  // همه‌ی لیست‌ها و منوهای کشویی برنامه از همین ترتیب استفاده می‌کنند.
+  units.sort((a,b)=>B49.unitCmp(a.number,b.number));
   units.forEach(u=>{ B49.cache.byUnit[u.id]=u; });
   return B49.cache;
 };
@@ -942,7 +1036,7 @@ B49.exportPDF = (title, bodyHtml) => {
       #pdf-doc .badge{display:inline-block;padding:2px 10px;border-radius:20px;font-size:11.5px;border:1px solid #ccc;background:#f5f5f5;color:#333}
     </style>
     <div style="display:flex;align-items:center;gap:14px;border-bottom:3px solid #D4A941;padding-bottom:14px;margin-bottom:18px">
-      <img src="assets/logo.png" style="width:58px;height:58px;border-radius:12px;object-fit:cover">
+      <img src="logo.png" style="width:58px;height:58px;border-radius:12px;object-fit:cover">
       <div><div style="font-size:23px;font-weight:800">ساختمان ۴۹</div><div style="font-size:12.5px;color:#666">سامانه مدیریت مالی</div></div>
       <div style="margin-right:auto;text-align:left"><div style="font-size:17px;font-weight:700">${title}</div><div style="font-size:11.5px;color:#666;margin-top:2px">تاریخ تهیه: ${B49.fmtDate(new Date())}</div></div>
     </div>
@@ -1144,10 +1238,12 @@ B49.memberProfile = function(c){
       <div class="fund-row"><span class="fr-l">نقش</span><span class="fr-v">${B49.badge(B49.isAdmin()?'مدیر':'ساکن',B49.isAdmin()?'gold':'neutral')}</span></div>
     </div>
     <div class="field" style="margin-top:14px"><label>تلفن همراه</label><input id="mp-phone" type="text" dir="ltr" value="${p.phone||''}"></div>
-    <button class="btn primary" id="mp-save" style="margin-top:12px">ذخیره تلفن</button></div>
+    <button class="btn primary" id="mp-save" style="margin-top:12px">ذخیره تلفن</button>
+    ${B49.pwChangeBlock('mp')}</div>
   ${mine.length?'':B49.linkCodeBox(true)}
   ${B49.residentInfoCard()}`;
   const sv=$('#mp-save'); if(sv) sv.onclick=async()=>{ sv.disabled=true; const res=await B49.api.update('profiles',p.id,{phone:$('#mp-phone').value.trim()}); if(res){ B49.toast('ذخیره شد.','ok'); await B49.loadProfile(B49.user); await B49.loadCache(); } sv.disabled=false; };
+  B49.bindPwChange('mp');
   B49.bindLinkCode();
 };
 B49.rulesHtml = () => {
@@ -1426,7 +1522,8 @@ B49.dashActivity = () => {
 /* =============== INIT =============== */
 B49.updateLandingStats = async () => {
   if(!B49.sb) return;
-  try { const {count}=await B49.sb.from('units').select('*',{count:'exact',head:true}); if(count!=null) $('#lg-units').textContent=B49.faDigits(count); } catch(e){}
+  // RLS برای بازدیدکننده‌ی واردنشده اجازه‌ی شمارش نمی‌دهد؛ در این حالت «—» بماند (نه صفر)
+  try { const {count}=await B49.sb.from('units').select('*',{count:'exact',head:true}); if(count) $('#lg-units').textContent=B49.faDigits(count); } catch(e){}
 };
 B49.bindUI = () => {
   // login
@@ -1438,6 +1535,7 @@ B49.bindUI = () => {
     $('#switch-mode').textContent=signup?'ورود به حساب':'ثبت‌نام ساکن'; };
   $('#switch-mode').onclick=sw;
   $('#login-btn').onclick=()=>B49.doLogin(signup);
+  $('#forgot-link').onclick=()=>B49.forgotPassword();
   $('#li-pass').addEventListener('keydown',e=>{if(e.key==='Enter')B49.doLogin(signup)});
   // theme
   const saved=localStorage.getItem('b49_theme')||'night'; B49.setTheme(saved);
@@ -1460,13 +1558,28 @@ B49.init = async () => {
   B49.updateLandingStats();
   if(!B49.sb){ B49.toast('اتصال به Supabase برقرار نشد.','err'); return; }
   B49.sb.auth.onAuthStateChange((event,session)=>{
-    if(session&&session.user){ B49.loadProfile(session.user).then(()=>{ if(!$('#app').classList.contains('show')) B49.afterAuth(); }); }
+    if(session&&session.user){
+      B49.loadProfile(session.user).then(()=>{
+        // لینک بازیابی گذرواژه: پس از ورود خودکار، فرم تعیین گذرواژه جدید باز شود
+        if(event==='PASSWORD_RECOVERY'){
+          if(!$('#app').classList.contains('show')) B49.afterAuth();
+          setTimeout(()=>B49.openResetModal(),400);
+          return;
+        }
+        if(!$('#app').classList.contains('show')) B49.afterAuth();
+      });
+    }
   });
+  // اگر صفحه با #reset باز شده باشد (بازگشت از لینک بازیابی) و نشست موجود باشد
+  if(location.hash==='#reset'){ setTimeout(()=>B49.openResetModal(),800); }
   const {data}=await B49.sb.auth.getSession();
   if(data&&data.session&&data.session.user){
     await B49.loadProfile(data.session.user);
     B49.afterAuth();
+    // بازگشت از لینک بازیابی گذرواژه (#reset): فرم تعیین گذرواژه جدید
+    if(location.hash==='#reset'){ setTimeout(()=>B49.openResetModal(),600); }
   } else {
+    if(location.hash==='#reset'){ history.replaceState(null,'',location.pathname+location.search); B49.toast('لینک بازیابی منقضی شده است — دوباره «فراموشی گذرواژه» را بزنید.','err'); }
     B49.showLanding();
   }
 };
@@ -1796,13 +1909,14 @@ B49.PAGES.units = function(c){
     const debt=B49.unitTotalDebt(u.id);
     return {u,o,t,debt};
   });
-  if(q){ const ql=q.toLowerCase(); rows=rows.filter(r=>String(r.u.number).includes(ql)||(r.o&&r.o.name.toLowerCase().includes(ql))); }
-  rows.sort((a,b)=>b.debt-a.debt);
+  if(q){ const ql=B49.toEn(q).toLowerCase(); rows=rows.filter(r=>B49.toEn(String(r.u.number)).toLowerCase().includes(ql)||(r.o&&r.o.name.toLowerCase().includes(ql))); }
+  // ترتیب نمایش: شماره‌ی واحد پشت سر هم (۱۰۱، ۱۰۲، …) — نه بر اساس مبلغ بدهی
+  rows.sort((a,b)=>B49.unitCmp(a.u.number,b.u.number));
   c.innerHTML = `
     <div class="page-head"><div><h2>واحدها و ساکنین</h2><p>${B49.faDigits(cache.units.length)} واحد مسکونی — پرونده‌ی مالی هر واحد با حساب‌های مستقل ماهانه و عمرانی.</p></div>
       <div class="actions">${B49.isAdmin()?`<button class="btn primary" onclick="B49.unitForm()">${svg(IC.plus)}افزودن واحد</button>`:''}<div class="tb-search" style="position:relative"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="uf-search" type="search" placeholder="جستجوی واحد یا مالک…" value="${q}"></div></div></div>
     <div class="card"><div id="units-list"></div></div>`;
-  $('#uf-search').oninput=e=>{ const ql=e.target.value.toLowerCase(); const f=rows.filter(r=>String(r.u.number).includes(ql)||(r.o&&r.o.name.toLowerCase().includes(ql))); B49.renderUnitList(f); };
+  $('#uf-search').oninput=e=>{ const ql=B49.toEn(e.target.value).toLowerCase(); const f=rows.filter(r=>B49.toEn(String(r.u.number)).toLowerCase().includes(ql)||(r.o&&r.o.name.toLowerCase().includes(ql))); B49.renderUnitList(f); };
   B49.renderUnitList(rows);
 };
 B49.renderUnitList = (rows) => {
@@ -1867,7 +1981,7 @@ B49.PAGES.unit = function(c, route){
   const mb=B49.unitBalance(uid,'monthly'), cb=B49.unitBalance(uid,'construction');
   const total=B49.unitTotalDebt(uid);
   const accFn=(b,fund)=>`<div class="fund ${fund}">
-    <div class="fund-head"><div class="fh-t"><span class="fh-dot"></span><h3>حساب ${fund==='monthly'?'ماهانه':'عمرانی'}</h3></div><div class="fh-bal" style="color:var(--${fund})}">${B49.fmt(b.bal,true)}</div></div>
+    <div class="fund-head"><div class="fh-t"><span class="fh-dot"></span><h3>حساب ${fund==='monthly'?'ماهانه':'عمرانی'}</h3></div><div class="fh-bal" style="color:var(--${fund})">${B49.fmt(b.bal,true)}</div></div>
     <div class="fund-rows">
       <div class="fund-row"><span class="fr-l">بدهی افتتاحیه</span><span class="fr-v">${B49.fmt(b.prior)}</span></div>
       <div class="fund-row"><span class="fr-l">شارژ</span><span class="fr-v">${B49.fmt(b.due)}</span></div>
@@ -2163,7 +2277,9 @@ B49.projectForm = async (id) => {
 /* =============== PRIOR DEBTS =============== */
 B49.PAGES['prior-debts'] = function(c){
   if(!B49.cache){ c.innerHTML=B49.skeleton(4); B49.loadCache().then(()=>B49.PAGES['prior-debts'].call(this,c)); return; }
-  const rows=B49.cache.prior.slice().sort((a,b)=>a.unit_id-b.unit_id);
+  // مرتب‌سازی بر اساس شماره‌ی واحد (نه unit_id) تا واحدها پشت سر هم باشند
+  const num=(uid)=>B49.unitSortKey((B49.cache.byUnit[uid]||{}).number);
+  const rows=B49.cache.prior.slice().sort((a,b)=>num(a.unit_id)-num(b.unit_id));
   c.innerHTML=`<div class="page-head"><div><h2>مانده افتتاحیه</h2><p>بدهی/اعتبار اولیه‌ی هر واحد هنگام راه‌اندازی سیستم.</p></div><div class="actions">${B49.isAdmin()?`<button class="btn primary" onclick="B49.priorDebtForm()">${svg(IC.plus)}ثبت مانده</button>`:''}</div></div>
     <div class="card table-card"><div class="tbl-scroll"><table class="tbl"><thead><tr><th>واحد</th><th>تاریخ</th><th class="amt">بدهی ماهانه</th><th class="amt">بدهی عمرانی</th><th class="amt">اعتبار ماهانه</th><th class="amt">اعتبار عمرانی</th><th>یادداشت</th><th></th></tr></thead><tbody>${rows.length?rows.map(r=>`<tr><td class="td-unit">#${B49.faDigits((B49.cache.byUnit[r.unit_id]||{}).number||r.unit_id)}</td><td>${B49.fmtDate(r.as_of_date)}</td><td class="amt">${B49.fmt(r.monthly_initial,true)}</td><td class="amt">${B49.fmt(r.construction_initial,true)}</td><td class="amt">${B49.fmt(r.credit_monthly,true)}</td><td class="amt">${B49.fmt(r.credit_construction,true)}</td><td style="max-width:140px;overflow:hidden;text-overflow:ellipsis">${r.note||'—'}</td><td>${B49.isAdmin()?`<button class="tb-btn" style="width:30px;height:30px" onclick="B49.priorDebtForm(${r.id})">${svg(IC.edit)}</button>`:''}</td></tr>`).join(''):`<tr><td colspan="8">${B49.empty('مانده‌ای ثبت نشده.').replace(/<div class="empty">|<\/div>/g,'')}</td></tr>`}</tbody></table></div></div>`;
 };
@@ -2301,12 +2417,14 @@ B49.PAGES.settings = function(c){
         <div class="fund-row"><span class="fr-l">حالت نمایش</span><span class="fr-v"><button class="btn sm ghost" onclick="B49.toggleTheme();B49.rerenderOnTheme()">${svg(IC.bolt)}تغییر روز/شب</button></span></div>
         <div class="fund-row"><span class="fr-l">حساب کاربری</span><span class="fr-v">${B49.profile?B49.profile.full_name||B49.user.email:'—'}</span></div>
         <div class="fund-row"><span class="fr-l">نقش</span><span class="fr-v">${B49.isAdmin()?'مدیر سیستم':'عضو'}</span></div>
+        ${B49.pwChangeBlock('st')}
         <button class="btn danger block" style="margin-top:12px" onclick="B49.logout()">${svg(IC.logout)}خروج از حساب</button>
       </div>
     </div>
     <div style="margin-top:14px">${B49.isAdmin()?`<button class="btn primary" id="st-save">${svg(IC.check)}ذخیره‌ی تنظیمات</button>`:'<p class="sec" style="font-size:12.5px">ذخیره فقط توسط مدیر ممکن است.</p>'}</div>`;
   if(B49.isAdmin()) $('#st-save').onclick=async()=>{ const o={building_name:$('#st-name').value,manager_name:$('#st-mgr').value,manager_phone:$('#st-mgp').value,address:$('#st-addr').value,bank_name:$('#st-bank').value,bank_account:$('#st-acc').value,card_number:$('#st-card').value,sheba:$('#st-sheba').value,fund_monthly_opening:B49.moneyVal('st-om')||0,fund_construction_opening:B49.moneyVal('st-oc')||0};
     $('#st-save').disabled=true; const r=await B49.api.update('building_settings',1,o); if(r){ B49.toast('تنظیمات ذخیره شد.','ok'); await B49.loadCache(); } else $('#st-save').disabled=false; };
+  B49.bindPwChange('st');
 };
 </script>
 </body>

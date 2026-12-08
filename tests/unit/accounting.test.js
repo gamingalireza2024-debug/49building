@@ -6,7 +6,15 @@
 //  اجرا: node tests/unit/accounting.test.js   یا   npm run test:accounting
 // =====================================================================
 const path = require('path');
-const acc = require(path.join(__dirname, '../../download/building49/b49_accounting.js'));
+// ماژول واقعی از ریشه‌ی ریپو بارگذاری می‌شود؛ مسیر قدیمی download/building49 هم fallback است
+const acc = (() => {
+  const candidates = [
+    path.join(__dirname, '../../b49_accounting.js'),
+    path.join(__dirname, '../../download/building49/b49_accounting.js'),
+  ];
+  for (const p of candidates) { if (require('fs').existsSync(p)) return require(p); }
+  throw new Error('b49_accounting.js پیدا نشد — از ریشه‌ی ریپو اجرا کنید.');
+})();
 
 let pass = 0, fail = 0, na = 0;
 const results = [];
