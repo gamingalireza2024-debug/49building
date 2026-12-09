@@ -1822,7 +1822,7 @@ B49.jdpToggle = (id) => {
   else{const d=new Date();const r=jalaali.toJalaali(d.getFullYear(),d.getMonth()+1,d.getDate());j={jy:r.jy,jm:r.jm,jd:r.jd};}
   B49._jdpState={id,jy:j.jy,jm:j.jm,jd:j.jd};
   let pop=$('#jdp-pop');
-  if(!pop){ pop=document.createElement('div'); pop.id='jdp-pop'; pop.className='jdp-pop'; document.body.appendChild(pop); }
+  if(!pop){ pop=document.createElement('div'); pop.id='jdp-pop'; pop.className='jdp-pop'; document.body.appendChild(pop); B49.jdpBind(pop); }
   pop.innerHTML='<div class="jdp-head"></div><div class="jdp-grid"></div><div class="jdp-foot"></div>';
   B49.jdpDraw();
   // جای‌گذاری کنار فیلد (position:fixed تا کلیپ overflow مودال نشود)؛ اگر جا نبود، رو به بالا
@@ -1832,6 +1832,22 @@ B49.jdpToggle = (id) => {
   let top=r.bottom+6;
   if(top+ph>window.innerHeight-8) top=Math.max(8,r.top-ph-6);
   pop.style.left=left+'px'; pop.style.top=top+'px';
+};
+/* رویدادها با delegation روی خود popup + stopPropagation:
+   دکمه‌ها بعد از هر رندر از DOM جدا می‌شوند؛ اگر onclick درون‌خطی بود، رویداد پس از جدا شدن
+   دکمه به document می‌رسید و هندل «کلیک بیرون» تقویم را می‌بست (باگ تغییر ماه). */
+B49.jdpBind = (pop) => {
+  pop.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const t = (e.target && e.target.closest) ? e.target.closest('[data-jdp]') : null;
+    if(!t || !pop.contains(t)) return;
+    const a = t.getAttribute('data-jdp');
+    if(a==='nav') B49.jdpNav(t.dataset.ym, +t.dataset.d);
+    else if(a==='pick') B49.jdpPick(+t.dataset.d);
+    else if(a==='today') B49.jdpToday();
+    else if(a==='clear') B49.jdpClear();
+    else if(a==='close') B49.jdpClose();
+  });
 };
 B49.jdpClose = () => { const p=$('#jdp-pop'); if(p) p.classList.remove('show'); B49._jdpState=null; return true; };
 B49.jdpNav = (ym,d) => { const s=B49._jdpState; if(!s) return;
@@ -1851,19 +1867,19 @@ B49.jdpDraw = () => {
   const chev=svg(IC.chev,'');
   // در RTL: «ماه قبل» سمت راست (فلش رو به راست) و «ماه بعد» سمت چپ (فلش رو به چپ)
   pop.querySelector('.jdp-head').innerHTML =
-    `<button type="button" class="jdp-nav" onclick="B49.jdpNav('m',-1)" title="ماه قبل"><span style="display:inline-block;transform:scaleX(-1)">${chev}</span></button>`+
-    `<button type="button" class="jdp-nav" onclick="B49.jdpNav('y',-1)" title="سال قبل"><span style="display:inline-block;transform:scaleX(-1)">${chev}</span><span class="d2" style="display:inline-block;transform:scaleX(-1)">${chev}</span></button>`+
+    `<button type="button" class="jdp-nav" data-jdp="nav" data-ym="m" data-d="-1" title="ماه قبل"><span style="display:inline-block;transform:scaleX(-1)">${chev}</span></button>`+
+    `<button type="button" class="jdp-nav" data-jdp="nav" data-ym="y" data-d="-1" title="سال قبل"><span style="display:inline-block;transform:scaleX(-1)">${chev}</span><span class="d2" style="display:inline-block;transform:scaleX(-1)">${chev}</span></button>`+
     `<div class="jh-mid"><span class="jh-m">${B49.jMonthLabel(s.jm)} </span><span class="jh-y">${B49.faDigits(s.jy)}</span></div>`+
-    `<button type="button" class="jdp-nav" onclick="B49.jdpNav('y',1)" title="سال بعد">${chev}<span class="d2">${chev}</span></button>`+
-    `<button type="button" class="jdp-nav" onclick="B49.jdpNav('m',1)" title="ماه بعد">${chev}</button>`;
+    `<button type="button" class="jdp-nav" data-jdp="nav" data-ym="y" data-d="1" title="سال بعد">${chev}<span class="d2">${chev}</span></button>`+
+    `<button type="button" class="jdp-nav" data-jdp="nav" data-ym="m" data-d="1" title="ماه بعد">${chev}</button>`;
   pop.querySelector('.jdp-grid').innerHTML =
     B49.WD.map(w=>`<div class="jdp-wd">${w}</div>`).join('')+
     cells.map((c,i)=> c==null ? `<div class="jdp-d empty"></div>` :
-      `<button type="button" class="jdp-d${i%7===6?' fri':''}${c===s.jd?' sel':''}${(tj.jy===s.jy&&tj.jm===s.jm&&c===tj.jd)?' today':''}" onclick="B49.jdpPick(${c})">${B49.faDigits(c)}</button>`).join('');
+      `<button type="button" class="jdp-d${i%7===6?' fri':''}${c===s.jd?' sel':''}${(tj.jy===s.jy&&tj.jm===s.jm&&c===tj.jd)?' today':''}" data-jdp="pick" data-d="${c}">${B49.faDigits(c)}</button>`).join('');
   pop.querySelector('.jdp-foot').innerHTML =
-    `<button type="button" class="btn sm ghost" onclick="B49.jdpToday()">امروز</button>`+
-    `<button type="button" class="btn sm ghost" onclick="B49.jdpClear()">پاک کردن</button>`+
-    `<button type="button" class="btn sm ghost" onclick="B49.jdpClose()">بستن</button>`;
+    `<button type="button" class="btn sm ghost" data-jdp="today">امروز</button>`+
+    `<button type="button" class="btn sm ghost" data-jdp="clear">پاک کردن</button>`+
+    `<button type="button" class="btn sm ghost" data-jdp="close">بستن</button>`;
 };
 B49.jdpPick=(jd)=>{const s=B49._jdpState; if(!s) return; const g=jalaali.toGregorian(s.jy,s.jm,jd);const iso=`${g.gy}-${String(g.gm).padStart(2,'0')}-${String(g.gd).padStart(2,'0')}`;const el=$('#'+s.id);if(el){el.dataset.iso=iso;el.value=B49.fmtDate(iso);}B49.jdpClose();};
 B49.openJalali = (id) => B49.jdpToggle(id); // سازگاری با فراخوانی‌های قدیمی
@@ -2103,7 +2119,7 @@ B49.unitStatement = (uid,type) => {
 };
 
 /* =============== CHARGE ISSUANCE WIZARD =============== */
-B49._wiz = { step:1, fund:'monthly', dist:'custom', amount:0, sel:'all', picked:new Set(), excluded:new Set(), custom:{} };
+B49._wiz = { step:1, fund:'monthly', dist:'custom', amount:0, sel:'all', picked:new Set(), excluded:new Set(), custom:{}, project:null };
 B49.PAGES['charge-wizard'] = function(c){
   if(!B49.cache){ c.innerHTML=B49.skeleton(4); B49.loadCache().then(()=>B49.PAGES['charge-wizard'].call(this,c)); return; }
   if(!B49.isAdmin()){ c.innerHTML=B49.empty('صدور شارژ فقط توسط مدیر ممکن است.'); return; }
@@ -2159,7 +2175,9 @@ B49.wizPrev = () => { if(B49._wiz.step>1){B49._wiz.step--;B49.wizRender();} };
 B49.wizStep1 = () => { const w=B49._wiz; return `<h3 style="margin:0 0 14px">انتخاب صندوق</h3>
   <div class="grid-2"><label class="proj-card" style="text-align:center"><input type="radio" name="w-fund" value="monthly" ${w.fund==='monthly'?'checked':''} onchange="B49._wiz.fund=this.value;B49.wizRender()"><div class="fh-dot" style="background:var(--monthly);margin:6px auto"></div><b>صندوق ماهانه</b><div class="sec" style="font-size:12px">شارج دوره‌ای نگهداری</div></label>
   <label class="proj-card" style="text-align:center"><input type="radio" name="w-fund" value="construction" ${w.fund==='construction'?'checked':''} onchange="B49._wiz.fund=this.value;B49.wizRender()"><div class="fh-dot" style="background:var(--construction);margin:6px auto"></div><b>صندوق عمرانی</b><div class="sec" style="font-size:12px">شارژ پروژه/عمرانی</div></label></div>`; };
-B49.wizStep2 = () => { const w=B49._wiz; const now=B49.jNow(); if(!w.jmonth) w.jmonth=`${now.y}/${String(now.m).padStart(2,'0')}`; return `<h3 style="margin:0 0 14px">دوره‌ی حسابداری</h3>${B49.fld('ماه شارژ (jmonth)', B49.jmSelect('wz', w.jmonth), 'شارژ متعلق به این دوره است.')}`; };
+B49.wizStep2 = () => { const w=B49._wiz; const now=B49.jNow(); if(!w.jmonth) w.jmonth=`${now.y}/${String(now.m).padStart(2,'0')}`;
+  return `<h3 style="margin:0 0 14px">دوره‌ی حسابداری</h3>${B49.fld('ماه شارژ (jmonth)', B49.jmSelect('wz', w.jmonth), 'شارژ متعلق به این دوره است.')}`+
+    (w.fund==='construction' ? `${B49.fld('پروژه‌ی عمرانی', `<select id="wz-project" style="width:100%;height:42px">${B49.projectOptions(w.project)}</select>`, 'اگر شارژ برای یک پروژه‌ی مشخص است آن را انتخاب کنید — در گزارش پروژه به‌عنوان «صادرشده» حساب می‌شود. برای شارژ عمرانی عمومی خالی بگذارید.')}` : ''); };
 B49.wizStep3 = () => { const w=B49._wiz; const opts=[['custom','مبلغ اختصاصی هر واحد','مدیر مبلغ هر واحد را جداگانه وارد می‌کند (روش معمول هر ماه).'],['equal','توزیع مساوی','مبلغ کل به‌طور مساوی بین واحدها تقسیم می‌شود.'],['area','بر اساس متراژ','سهم هر واحد متناسب با مساحت.']]; return `<h3 style="margin:0 0 14px">روش توزیع</h3><div style="display:flex;flex-direction:column;gap:10px">${opts.map(o=>`<label class="unit-row" style="cursor:pointer"><input type="radio" name="w-dist" value="${o[0]}" ${w.dist===o[0]?'checked':''} onchange="B49._wiz.dist=this.value;B49.wizRender()"><div class="ur-main"><div class="ur-name">${o[1]}</div><div class="ur-sub">${o[2]}</div></div></label>`).join('')}</div>${w.dist!=='custom'?B49.fld('مبلغ کل', B49.moneyField('wz-amount', w.amount, '۱۰,۰۰۰,۰۰۰')):''}`; };
 B49.wizSelectedUnits = () => { const w=B49._wiz, cache=B49.cache; return w.sel==='picked'? cache.units.filter(u=>w.picked.has(u.id)) : cache.units.filter(u=>!w.excluded.has(u.id)); };
 B49.wizSumCustom = () => { let s=0; B49.wizSelectedUnits().forEach(u=>{ s+=B49.numOr(B49._wiz.custom[u.id],0); }); return s; };
@@ -2177,7 +2195,7 @@ B49.wizStep4 = () => { const w=B49._wiz; const custom=w.dist==='custom';
   ${custom?`<div style="margin-top:8px;font-size:13px;color:var(--text-2)">مجموع انتخابی: <b id="wz-sum" style="color:var(--gold)">${B49.fmt(B49.wizSumCustom(),true)}</b></div>`:''}`;
 };
 B49.wizToggleUnit = (id,checked) => { const w=B49._wiz; if(w.sel==='picked'){ checked?w.picked.add(id):w.picked.delete(id); } else { checked?w.excluded.delete(id):w.excluded.add(id); } };
-B49.wizCollect = () => { const w=B49._wiz; try{ if(w.step===2) w.jmonth=B49.jmVal('wz'); }catch(e){} try{ if(w.step===3 && w.dist!=='custom') w.amount=B49.moneyVal('wz-amount'); }catch(e){} if(w.step===4 && w.dist==='custom'){ B49.wizSelectedUnits().forEach(u=>{ const inp=document.querySelector('.wz-amt[data-uid="'+u.id+'"]'); if(inp) w.custom[u.id]=B49.numOr(inp.dataset.raw,0); }); } };
+B49.wizCollect = () => { const w=B49._wiz; try{ if(w.step===2){ w.jmonth=B49.jmVal('wz'); w.project = w.fund==='construction' ? (($('#wz-project')&&$('#wz-project').value)||null) : null; } }catch(e){} try{ if(w.step===3 && w.dist!=='custom') w.amount=B49.moneyVal('wz-amount'); }catch(e){} if(w.step===4 && w.dist==='custom'){ B49.wizSelectedUnits().forEach(u=>{ const inp=document.querySelector('.wz-amt[data-uid="'+u.id+'"]'); if(inp) w.custom[u.id]=B49.numOr(inp.dataset.raw,0); }); } };
 B49.wizPreview = () => {
   const w=B49._wiz, cache=B49.cache, jm=w.jmonth||'';
   const sel=B49.wizSelectedUnits();
@@ -2203,6 +2221,7 @@ B49.wizPreview = () => {
   const total=rows.reduce((s,r)=>s+r.share,0);
   const rrow=(r,kind)=>`<tr><td class="td-unit">#${B49.faDigits(r.u.number)}</td><td>${B49.faDigits(r.area)} م²</td><td class="amt">${kind==='ok'?B49.fmt(r.share):'—'}</td><td>${kind==='dup'?B49.badge('تکراری','warn'):kind==='zero'?B49.badge('بدون مبلغ','neutral'):B49.badge('ثبت','success')}</td></tr>`;
   $('#wz-preview').innerHTML = `<div class="card" style="margin-bottom:12px"><div class="fund-rows">
+    ${w.fund==='construction'?`<div class="fund-row"><span class="fr-l">پروژه</span><span class="fr-v">${w.project?B49.cache.projects.find(p=>p.id==w.project)?.name||'—':'عمومی (بدون پروژه)'}</span></div>`:''}
     <div class="fund-row"><span class="fr-l">واحدهای دریافت‌کننده شارژ</span><span class="fr-v">${B49.faDigits(rows.length)}</span></div>
     <div class="fund-row"><span class="fr-l">بدون مبلغ / تکراری</span><span class="fr-v">${B49.faDigits(zeros.length+dupRows.length)}</span></div>
     <div class="fund-row"><span class="fr-l">مجموع شارژ</span><span class="fr-v" style="color:var(--gold);font-weight:800">${B49.fmt(total)}</span></div>
@@ -2215,6 +2234,7 @@ B49.wizStep5 = () => `<h3 style="margin:0 0 14px">پیش‌نمایش زنده</
 B49.wizStep6 = () => { const w=B49._wiz; const total=(B49._wizRows||[]).reduce((s,r)=>s+r.amount_due,0); return `<h3 style="margin:0 0 14px">تأیید نهایی</h3>
   <div class="card card-pad"><div class="fund-rows">
     <div class="fund-row"><span class="fr-l">صندوق</span><span class="fr-v">${w.fund==='monthly'?'ماهانه':'عمرانی'}</span></div>
+    ${w.fund==='construction'?`<div class="fund-row"><span class="fr-l">پروژه</span><span class="fr-v">${w.project?B49.cache.projects.find(p=>p.id==w.project)?.name||'—':'عمومی (بدون پروژه)'}</span></div>`:''}
     <div class="fund-row"><span class="fr-l">دوره</span><span class="fr-v">${B49.faDigits(w.jmonth)}</span></div>
     <div class="fund-row"><span class="fr-l">تعداد واحدها</span><span class="fr-v">${B49.faDigits((B49._wizRows||[]).length)}</span></div>
     <div class="fund-row"><span class="fr-l">مجموع مبلغ</span><span class="fr-v gold" style="color:var(--gold);font-weight:800">${B49.fmt(total)}</span></div>
@@ -2231,7 +2251,7 @@ B49.wizConfirm = async () => {
   }
   if(!rows||!rows.length){ B49.toast('ردیفی برای صدور نیست.','err'); return; }
   $('#wiz-go').disabled=true;
-  const res=await B49.api.rpc('bulk_charge',{p_jmonth:w.jmonth,p_type:w.fund,p_rows:rows,p_reason:'صدور گروهی از جادوگر'});
+  const res=await B49.api.rpc('bulk_charge',{p_jmonth:w.jmonth,p_type:w.fund,p_rows:rows,p_reason:'صدور گروهی از جادوگر',p_project_id:w.project?+w.project:null});
   if(res!==null){ B49.closeModal(); const ins=Array.isArray(res)?res.filter(r=>!r.skipped).length:rows.length; B49.toast(`شارژ برای ${B49.faDigits(ins)} واحد صادر شد.`,'ok'); await B49.loadCache(); B49.go('transactions'); }
   else $('#wiz-go').disabled=false;
 };

@@ -48,8 +48,10 @@ $$;
 grant execute on function public.unit_finance(bigint) to authenticated;
 
 drop function if exists public.bulk_charge(text, text, jsonb, text);
+drop function if exists public.bulk_charge(text, text, jsonb, text, bigint);
 create or replace function public.bulk_charge(
-  p_jmonth text, p_type text, p_rows jsonb, p_reason text default null
+  p_jmonth text, p_type text, p_rows jsonb, p_reason text default null,
+  p_project_id bigint default null
 ) returns table(unit_id bigint, charge_id bigint, skipped boolean)
 language plpgsql security definer set search_path = public as $$
 declare
@@ -68,6 +70,15 @@ begin
   if p_rows is null or jsonb_array_length(p_rows) = 0 then
     raise exception 'هیچ ردیفی برای صدور شارژ ارائه نشده است';
   end if;
+  -- سازگاری پروژه: فقط شارژ عمرانی می‌تواند به پروژه تخصیص یابد
+  if p_project_id is not null then
+    if p_type <> 'construction' then
+      raise exception 'تخصیص شارژ به پروژه فقط برای صندوق عمرانی مجاز است';
+    end if;
+    if not exists(select 1 from public.construction_projects where id = p_project_id) then
+      raise exception 'پروژه‌ی عمرانی موردنظر وجود ندارد';
+    end if;
+  end if;
   for r in select * from jsonb_array_elements(p_rows)
   loop
     v_skipped := false;
@@ -85,8 +96,8 @@ begin
     elsif exists(select 1 from public.charges c where c.unit_id = v_uid_row and c.jmonth = p_jmonth and c.type = p_type) then
       v_skipped := true; v_id := null;
     else
-      insert into public.charges (unit_id, jmonth, type, amount_due, created_by)
-        values (v_uid_row, p_jmonth, p_type, v_amt, v_uid)
+      insert into public.charges (unit_id, jmonth, type, amount_due, project_id, created_by)
+        values (v_uid_row, p_jmonth, p_type, v_amt, p_project_id, v_uid)
         returning id into v_id;
       v_cnt := v_cnt + 1;
     end if;
@@ -95,9 +106,9 @@ begin
   -- Audit یکپارچه در همان تراکنش
   insert into public.audit_log (table_name, record_id, action, reason, actor, change_data)
     values ('charges', 0, 'insert', p_reason, v_uid,
-      jsonb_build_object('jmonth',p_jmonth,'type',p_type,'rows',p_rows,'inserted_count',v_cnt));
+      jsonb_build_object('jmonth',p_jmonth,'type',p_type,'project_id',p_project_id,'rows',p_rows,'inserted_count',v_cnt));
 end;
 $$;
-grant execute on function public.bulk_charge(text, text, jsonb, text) to authenticated;
+grant execute on function public.bulk_charge(text, text, jsonb, text, bigint) to authenticated;
 
 commit;
