@@ -105,8 +105,10 @@ begin
 end $$;
 
 -- =====================================================================
--- T5) record_payment: over-collection باید رد شود (قفل + اعتبارسنجی)
---     شارژ عمرانی ۱۰۰k صادر می‌کنیم، سپس پرداخت ۸۰k (ok)، سپس ۳۰k → رد (۱۱۰k > ۱۰۰k)
+-- T5) record_payment: تخصیص به پروژه — سقفِ «شارژ صادرشده» حذف شده است
+--     شارژ عمرانی ۱۰۰k صادر می‌کنیم؛ پرداخت ۸۰k و سپس ۳۰k (مجموع ۱۱۰k > ۱۰۰k)
+--     هر دو باید موفق باشند (تخصیص مبلغ آزاد دارد؛ وصول بیش از صدور در
+--     گزارش پروژه به‌صورت شفاف نمایش داده می‌شود).
 -- =====================================================================
 do $$
 declare v_unit bigint; v_proj bigint; v_id bigint;
@@ -118,13 +120,16 @@ begin
     values (v_unit, '1404/01', 'construction', 100000, v_proj);
   -- پرداخت ۸۰k → موفق
   select public.record_payment(v_unit, 80000, 'construction', '1404/01', current_date, 'cash', v_proj) into v_id;
-  insert into test_results values ('T5a payment 80k under cap ok', v_id is not null, 'id='||v_id);
-  -- پرداخت ۳۰k → باید رد شود (۸۰k+۳۰k=۱۱۰k > ۱۰۰k)
+  insert into test_results values ('T5a payment 80k ok', v_id is not null, 'id='||v_id);
+  -- پرداخت ۳۰k دیگر → موفق (over-collection مجاز است)
   begin
-    perform public.record_payment(v_unit, 30000, 'construction', '1404/01', current_date, 'cash', v_proj);
-    insert into test_results values ('T5b over-collection rejected', false, 'raise نشد — باگ قفل/اعتبارسنجی!');
-  exception when others then
-    insert into test_results values ('T5b over-collection rejected', true, substr(sqlerrm,1,80));
+    declare v_id2 bigint;
+    begin
+      select public.record_payment(v_unit, 30000, 'construction', '1404/01', current_date, 'cash', v_proj) into v_id2;
+      insert into test_results values ('T5b over-collection allowed (relaxed cap)', v_id2 is not null, 'id='||coalesce(v_id2::text,'null'));
+    exception when others then
+      insert into test_results values ('T5b over-collection allowed (relaxed cap)', false, substr(sqlerrm,1,80));
+    end;
   end;
 end $$;
 

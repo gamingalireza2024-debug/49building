@@ -205,11 +205,11 @@ revoke execute on function public.record_audit(text, bigint, text, text, jsonb) 
 grant execute on function public.record_audit(text, bigint, text, text, jsonb) to authenticated;
 
 -- =====================================================================
--- record_payment — ثبت اتمیک پرداخت + قفل‌گذاری پروژه (FOR UPDATE) + audit
+-- record_payment — ثبت اتمیک پرداخت + audit
 -- ---------------------------------------------------------------------
--- قفل‌گذاری: هنگام تخصیص به پروژه، ردیفِ construction_projects با FOR UPDATE
--- قفل می‌شود تا دو پرداخت هم‌زمان نتوانند از سقفِ شارژ صادرشده عبور کنند.
--- SELECT سپس INSERT کافی نیست؛ این الگو serialization در سطح دیتابیس می‌دهد.
+-- تخصیص پرداخت به پروژه‌ی عمرانی مبلغ آزاد دارد (سقفِ «شارژ صادرشده» حذف
+-- شده — مدیر می‌تواند قبل از صدور شارژ اختصاصی هم پرداخت ثبت کند).
+-- شفافیت از طریق گزارش پروژه حفظ می‌شود (بودجه/صادرشده/وصول‌شده).
 -- =====================================================================
 create or replace function public.record_payment(
   p_unit_id bigint, p_amount bigint, p_type text, p_jmonth text,
@@ -219,7 +219,6 @@ create or replace function public.record_payment(
 language plpgsql security definer set search_path = public as $$
 declare
   v_id bigint; v_uid uuid := auth.uid();
-  v_pid bigint; v_collected bigint; v_issued bigint;
 begin
   if not public.is_admin() then
     raise exception 'فقط مدیر می‌تواند پرداخت ثبت کند';
@@ -234,24 +233,12 @@ begin
     raise exception 'واحد موردنظر وجود ندارد';
   end if;
   if p_project_id is not null then
-    -- تخصیص به پروژه فقط برای پرداخت عمرانی
+    -- تخصیص به پروژه فقط برای پرداخت عمرانی (مبلغ آزاد است)
     if p_type <> 'construction' then
       raise exception 'تخصیص پرداخت به پروژه فقط برای پرداخت عمرانی مجاز است (پرداخت ماهانه هرگز به پروژه‌ی عمرانی تخصیص نمی‌یابد)';
     end if;
-    -- قفل ردیف پروژه (serialize) + اعتبارسنجی وجود
-    select cp.id into v_pid from public.construction_projects cp where cp.id = p_project_id for update;
-    if v_pid is null then
+    if not exists(select 1 from public.construction_projects where id = p_project_id) then
       raise exception 'پروژه‌ی عمرانی موردنظر وجود ندارد';
-    end if;
-    -- وصول فعلیِ پروژه (قفل گرفته شده، پس امن از رقابت)
-    select coalesce(sum(amount),0) into v_collected
-      from public.payments where project_id = p_project_id;
-    -- شارژ صادرشده‌ی عمرانی برای این پروژه
-    select coalesce(sum(amount_due),0) into v_issued
-      from public.charges where project_id = p_project_id and type = 'construction';
-    if v_collected + p_amount > v_issued then
-      raise exception 'تخصیص پرداخت به پروژه بیش از مبلغ شارژ صادرشده برای آن پروژه است (وصول:%، صادرشده:%)',
-        v_collected + p_amount, v_issued;
     end if;
   end if;
   insert into public.payments (unit_id, amount, type, jmonth, payment_date, method, project_id, note, created_by)
@@ -267,12 +254,10 @@ $$;
 grant execute on function public.record_payment(bigint, bigint, text, text, date, text, bigint, text, text) to authenticated;
 
 -- =====================================================================
--- update_payment — ویرایش اتمیک + قفل ردیف پرداخت + قفل پروژه‌ی جدید + audit
+-- update_payment — ویرایش اتمیک + قفل ردیف پرداخت + audit
 -- ---------------------------------------------------------------------
 -- • ردیف پرداخت با FOR UPDATE قفل می‌شود (serialize ویرایش هم‌زمان).
--- • هنگام تخصیص به پروژه (جدید)، ردیف پروژه قفل می‌شود.
--- • وصولِ فعلی منهای مبلغ قدیمیِ همین رکورد محاسبه می‌شود (چون جایگزینی است).
--- • تغییر پروژه: اعتبارسنجی روی پروژه‌ی جدید با کسر همین رکورد انجام می‌شود.
+-- • تخصیص به پروژه‌ی عمرانی مبلغ آزاد دارد (سقفِ «شارژ صادرشده» حذف شده).
 -- =====================================================================
 create or replace function public.update_payment(
   p_id bigint, p_unit_id bigint, p_amount bigint, p_type text, p_jmonth text,
@@ -282,7 +267,6 @@ create or replace function public.update_payment(
 language plpgsql security definer set search_path = public as $$
 declare
   v_uid uuid := auth.uid();
-  v_pid bigint; v_collected bigint; v_issued bigint;
   v_lock bigint;
 begin
   if not public.is_admin() then
@@ -306,19 +290,9 @@ begin
     if p_type <> 'construction' then
       raise exception 'تخصیص پرداخت به پروژه فقط برای پرداخت عمرانی مجاز است';
     end if;
-    -- قفل پروژه‌ی جدید + اعتبارسنجی وجود
-    select cp.id into v_pid from public.construction_projects cp where cp.id = p_project_id for update;
-    if v_pid is null then
+    -- پروژه‌ی جدید باید موجود باشد (مبلغ تخصیص آزاد است)
+    if not exists(select 1 from public.construction_projects where id = p_project_id) then
       raise exception 'پروژه‌ی عمرانی موردنظر وجود ندارد';
-    end if;
-    -- وصولِ فعلی منهای همین رکورد (در حال جایگزینی است)
-    select coalesce(sum(amount),0) into v_collected
-      from public.payments where project_id = p_project_id and id <> p_id;
-    select coalesce(sum(amount_due),0) into v_issued
-      from public.charges where project_id = p_project_id and type = 'construction';
-    if v_collected + p_amount > v_issued then
-      raise exception 'تخصیص پرداخت به پروژه بیش از مبلغ شارژ صادرشده برای آن پروژه است (وصول جدید:%، صادرشده:%)',
-        v_collected + p_amount, v_issued;
     end if;
   end if;
   update public.payments set

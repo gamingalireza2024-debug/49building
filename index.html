@@ -1550,7 +1550,11 @@ B49.bindUI = () => {
   $('#bell-btn').onclick=()=>{ $('#bell-dot').style.display='none'; B49.toast('اعلان جدیدی نیست.','info'); };
   $('#global-search').addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.value.trim()){ B49._state.search=e.target.value.trim(); B49.go('units'); } });
   // esc closes overlays
-  document.addEventListener('keydown',e=>{ if(e.key==='Escape'){ B49.closeDrawer(); B49.closeModal(); } });
+  document.addEventListener('keydown',e=>{ if(e.key==='Escape'){ if($('#jdp-pop')&&$('#jdp-pop').classList.contains('show')){ B49.jdpClose(); return; } B49.closeDrawer(); B49.closeModal(); } });
+  // تقویم popup: با کلیک بیرون از آن (و بیرون فیلد تاریخ) بسته می‌شود — فرم دست‌نخورده می‌ماند
+  document.addEventListener('click',e=>{ const p=$('#jdp-pop'); if(p&&p.classList.contains('show')&&!p.contains(e.target)&&!(e.target.closest&&e.target.closest('.jdate-wrap'))) B49.jdpClose(); });
+  // با اسکرول محتوا، تقویم جای‌گیری ثابت خود را از دست می‌دهد → بسته شود
+  window.addEventListener('scroll',()=>{ if($('#jdp-pop')) B49.jdpClose(); },true);
 };
 B49.init = async () => {
   B49.bindUI();
@@ -1751,14 +1755,26 @@ B49.todayISO = () => new Date().toISOString().slice(0,10);
 .jdate-in{cursor:pointer}.jdate-in:focus,.money-in:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px var(--gold-dim)}
 .jdate-btn{position:absolute;inset-inline-end:0;top:0;height:42px;width:42px;display:grid;place-items:center;color:var(--muted);background:transparent;border-radius:0 var(--r-sm) var(--r-sm) 0}
 .money-suf{position:absolute;inset-inline-end:12px;font-size:12px;color:var(--muted);pointer-events:none}
-.jdp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
-.jdp-head .jh-mid{text-align:center;font-weight:700;font-size:14px}
-.jdp-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
-.jdp-wd{text-align:center;font-size:11px;color:var(--muted);font-weight:700;padding:6px 0}
-.jdp-d{height:36px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12.5px;font-variant-numeric:tabular-nums;transition:background .12s}
-.jdp-d:hover:not(.empty){background:var(--surface-2)}
-.jdp-d.sel{background:var(--gold);color:#1a140a;border-color:transparent;font-weight:700}
+.jdp-pop{position:fixed;z-index:72;background:var(--bg-2);border:1px solid var(--border-2);border-radius:12px;box-shadow:var(--shadow-lg);padding:12px;width:274px;display:none;animation:popIn .18s var(--ease)}
+.jdp-pop.show{display:block}
+.jdp-head{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:10px}
+.jh-mid{flex:1;text-align:center;font-weight:700;font-size:13.5px;white-space:nowrap}
+.jh-mid .jh-m{color:var(--text)} .jh-mid .jh-y{color:var(--gold);font-variant-numeric:tabular-nums}
+.jdp-nav{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--text-2);border:1px solid var(--border);background:var(--surface);flex:0 0 auto}
+.jdp-nav:hover{background:var(--surface-2);color:var(--gold);border-color:var(--border-2)}
+.jdp-nav .d2{margin:0 -7px 0 -2px}
+.jdp-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.jdp-wd{text-align:center;font-size:10.5px;color:var(--muted);font-weight:700;padding:4px 0}
+.jdp-d{height:32px;border-radius:7px;border:1px solid transparent;background:transparent;color:var(--text);font-size:12px;font-variant-numeric:tabular-nums;display:grid;place-items:center;cursor:pointer;padding:0}
+.jdp-d:hover:not(.empty){background:var(--surface-2);border-color:var(--border)}
+.jdp-d.fri{color:var(--danger)}
+.jdp-d.today{border-color:var(--gold);color:var(--gold)}
+.jdp-d.today.fri{color:var(--warn)}
+.jdp-d.sel{background:var(--gold);color:#1a140a;font-weight:700;border-color:transparent}
+.jdp-d.sel:hover{background:var(--gold-2);border-color:transparent}
 .jdp-d.empty{visibility:hidden}
+.jdp-foot{display:flex;justify-content:space-between;gap:6px;margin-top:10px}
+.jdp-foot .btn{flex:1}
 .wz-amt-wrap{position:relative;display:inline-block}
 .wz-amt{width:160px;height:34px;border-radius:7px;background:var(--bg-2);border:1px solid var(--border);color:var(--text);padding:0 34px 0 8px;font-variant-numeric:tabular-nums;text-align:left;direction:ltr}
 .wz-amt:focus{outline:none;border-color:var(--gold)}
@@ -1793,24 +1809,64 @@ B49.maskMoney = (el) => {
 };
 B49.moneyVal = (x) => { const el=typeof x==='string'?$('#'+x):x; return B49.numOr(el&&(el.dataset.raw!=null?el.dataset.raw:el.value),0); };
 B49.moneyField = (id,val,ph) => `<div class="money-wrap"><input id="${id}" class="money-in" type="text" inputmode="numeric" dir="ltr" value="${B49.fmtMoneyInput(val)}" data-raw="${B49.numOr(val,0)}" placeholder="${ph||'۰'}" oninput="B49.maskMoney(this)"><span class="money-suf">ریال</span></div>`;
-B49.jdateField = (id,iso) => `<div class="jdate-wrap"><input id="${id}" class="jdate-in" type="text" readonly dir="ltr" value="${iso?B49.fmtDate(iso):''}" data-iso="${iso||''}" placeholder="انتخاب تاریخ"><button type="button" class="jdate-btn" onclick="B49.openJalali('${id}')">${svg(IC.calendar)}</button></div>`;
+B49.jdateField = (id,iso) => `<div class="jdate-wrap" id="${id}-wrap"><input id="${id}" class="jdate-in" type="text" readonly dir="ltr" value="${iso?B49.fmtDate(iso):''}" data-iso="${iso||''}" placeholder="انتخاب تاریخ" onclick="B49.jdpToggle('${id}')" title="انتخاب تاریخ"><button type="button" class="jdate-btn" onclick="B49.jdpToggle('${id}')" title="تقویم شمسی">${svg(IC.calendar)}</button></div>`;
 B49.jdateVal = (id) => { const el=$('#'+id); return el?(el.dataset.iso||''):''; };
-B49.openJalali = (id) => {
-  const inp=$('#'+id); let iso=inp?inp.dataset.iso:''; let j;
+/* ---- تقویم شمسی popup: داخل همان فرم باز می‌شود (نه جایگزین مودال)؛
+   جهت‌نمایی RTL، ناوبری سال/ماه، هایلایت امروز و جمعه، و بسته‌شدن با کلیک بیرون/Escape ---- */
+B49._jdpState = null;
+B49.jdpToggle = (id) => {
+  if(B49._jdpState && B49._jdpState.id===id && $('#jdp-pop')){ B49.jdpClose(); return; }
+  const inp=$('#'+id); if(!inp) return;
+  let iso=inp.dataset.iso||''; let j;
   if(iso){const[gy,gm,gd]=iso.split('-').map(Number);const r=jalaali.toJalaali(gy,gm,gd);j={jy:r.jy,jm:r.jm,jd:r.jd};}
   else{const d=new Date();const r=jalaali.toJalaali(d.getFullYear(),d.getMonth()+1,d.getDate());j={jy:r.jy,jm:r.jm,jd:r.jd};}
-  B49._jdp={id,jy:j.jy,jm:j.jm,jd:j.jd}; B49.jdpDraw();
+  B49._jdpState={id,jy:j.jy,jm:j.jm,jd:j.jd};
+  let pop=$('#jdp-pop');
+  if(!pop){ pop=document.createElement('div'); pop.id='jdp-pop'; pop.className='jdp-pop'; document.body.appendChild(pop); }
+  pop.innerHTML='<div class="jdp-head"></div><div class="jdp-grid"></div><div class="jdp-foot"></div>';
+  B49.jdpDraw();
+  // جای‌گذاری کنار فیلد (position:fixed تا کلیپ overflow مودال نشود)؛ اگر جا نبود، رو به بالا
+  pop.classList.add('show');
+  const r=inp.getBoundingClientRect(); const pw=pop.offsetWidth, ph=pop.offsetHeight;
+  let left=Math.min(Math.max(8,r.left), window.innerWidth-pw-8);
+  let top=r.bottom+6;
+  if(top+ph>window.innerHeight-8) top=Math.max(8,r.top-ph-6);
+  pop.style.left=left+'px'; pop.style.top=top+'px';
 };
-B49.jdpNav=(d)=>{const s=B49._jdp;s.jm+=d;if(s.jm<1){s.jm=12;s.jy--;}if(s.jm>12){s.jm=1;s.jy++;}B49.jdpDraw();};
-B49.jdpToday=()=>{const d=new Date();const r=jalaali.toJalaali(d.getFullYear(),d.getMonth()+1,d.getDate());B49._jdp={id:(B49._jdp&&B49._jdp.id),jy:r.jy,jm:r.jm,jd:r.jd};B49.jdpDraw();};
-B49.jdpDraw=()=>{
-  const s=B49._jdp;const len=jalaali.jalaaliMonthLength(s.jy,s.jm);
-  const g1=jalaali.toGregorian(s.jy,s.jm,1);const wd=new Date(g1.gy,g1.gm-1,g1.gd).getDay();const lead=(wd+1)%7;
-  const cells=[];for(let i=0;i<lead;i++)cells.push(null);for(let d=1;d<=len;d++)cells.push(d);while(cells.length%7)cells.push(null);
-  const grid=cells.map(c=>c==null?`<div class="jdp-d empty"></div>`:`<button type="button" class="jdp-d ${c===s.jd?'sel':''}" onclick="B49.jdpPick(${c})">${B49.faDigits(c)}</button>`).join('');
-  B49.openModal('انتخاب تاریخ شمسی', `<div class="jdp"><div class="jdp-head"><button class="tb-btn" onclick="B49.jdpNav(-1)" style="transform:scaleX(-1)">${svg(IC.chev,'')}</button><div class="jh-mid">${B49.jMonthLabel(s.jm)} ${B49.faDigits(s.jy)}</div><button class="tb-btn" onclick="B49.jdpNav(1)">${svg(IC.chev,'')}</button></div><div class="jdp-grid">${B49.WD.map(w=>`<div class="jdp-wd">${w}</div>`).join('')}${grid}</div><div class="row" style="justify-content:space-between;margin-top:12px"><button class="btn sm ghost" onclick="B49.jdpToday()">امروز</button><button class="btn sm ghost" onclick="B49.closeModal()">انصراف</button></div></div>`,'',false);
+B49.jdpClose = () => { const p=$('#jdp-pop'); if(p) p.classList.remove('show'); B49._jdpState=null; return true; };
+B49.jdpNav = (ym,d) => { const s=B49._jdpState; if(!s) return;
+  if(ym==='m'){ s.jm+=d; if(s.jm<1){s.jm=12;s.jy--;} if(s.jm>12){s.jm=1;s.jy++;} }
+  else { s.jy+=d; if(s.jy<1300)s.jy=1300; if(s.jy>1500)s.jy=1500; }
+  B49.jdpDraw(); };
+B49.jdpToday = () => { const s=B49._jdpState; if(!s) return;
+  const d=new Date(); const r=jalaali.toJalaali(d.getFullYear(),d.getMonth()+1,d.getDate());
+  s.jy=r.jy; s.jm=r.jm; B49.jdpPick(r.jd); };
+B49.jdpClear = () => { const s=B49._jdpState; if(!s) return; const el=$('#'+s.id); if(el){ el.dataset.iso=''; el.value=''; } B49.jdpClose(); };
+B49.jdpDraw = () => {
+  const s=B49._jdpState; const pop=$('#jdp-pop'); if(!s||!pop) return;
+  const len=jalaali.jalaaliMonthLength(s.jy,s.jm);
+  const g1=jalaali.toGregorian(s.jy,s.jm,1); const wd=new Date(g1.gy,g1.gm-1,g1.gd).getDay(); const lead=(wd+1)%7;
+  const t=new Date(); const tj=jalaali.toJalaali(t.getFullYear(),t.getMonth()+1,t.getDate());
+  const cells=[]; for(let i=0;i<lead;i++)cells.push(null); for(let d=1;d<=len;d++)cells.push(d); while(cells.length%7)cells.push(null);
+  const chev=svg(IC.chev,'');
+  // در RTL: «ماه قبل» سمت راست (فلش رو به راست) و «ماه بعد» سمت چپ (فلش رو به چپ)
+  pop.querySelector('.jdp-head').innerHTML =
+    `<button type="button" class="jdp-nav" onclick="B49.jdpNav('m',-1)" title="ماه قبل"><span style="display:inline-block;transform:scaleX(-1)">${chev}</span></button>`+
+    `<button type="button" class="jdp-nav" onclick="B49.jdpNav('y',-1)" title="سال قبل"><span style="display:inline-block;transform:scaleX(-1)">${chev}</span><span class="d2" style="display:inline-block;transform:scaleX(-1)">${chev}</span></button>`+
+    `<div class="jh-mid"><span class="jh-m">${B49.jMonthLabel(s.jm)} </span><span class="jh-y">${B49.faDigits(s.jy)}</span></div>`+
+    `<button type="button" class="jdp-nav" onclick="B49.jdpNav('y',1)" title="سال بعد">${chev}<span class="d2">${chev}</span></button>`+
+    `<button type="button" class="jdp-nav" onclick="B49.jdpNav('m',1)" title="ماه بعد">${chev}</button>`;
+  pop.querySelector('.jdp-grid').innerHTML =
+    B49.WD.map(w=>`<div class="jdp-wd">${w}</div>`).join('')+
+    cells.map((c,i)=> c==null ? `<div class="jdp-d empty"></div>` :
+      `<button type="button" class="jdp-d${i%7===6?' fri':''}${c===s.jd?' sel':''}${(tj.jy===s.jy&&tj.jm===s.jm&&c===tj.jd)?' today':''}" onclick="B49.jdpPick(${c})">${B49.faDigits(c)}</button>`).join('');
+  pop.querySelector('.jdp-foot').innerHTML =
+    `<button type="button" class="btn sm ghost" onclick="B49.jdpToday()">امروز</button>`+
+    `<button type="button" class="btn sm ghost" onclick="B49.jdpClear()">پاک کردن</button>`+
+    `<button type="button" class="btn sm ghost" onclick="B49.jdpClose()">بستن</button>`;
 };
-B49.jdpPick=(jd)=>{const s=B49._jdp;const g=jalaali.toGregorian(s.jy,s.jm,jd);const iso=`${g.gy}-${String(g.gm).padStart(2,'0')}-${String(g.gd).padStart(2,'0')}`;const el=$('#'+s.id);if(el){el.dataset.iso=iso;el.value=B49.fmtDate(iso);}B49.closeModal();};
+B49.jdpPick=(jd)=>{const s=B49._jdpState; if(!s) return; const g=jalaali.toGregorian(s.jy,s.jm,jd);const iso=`${g.gy}-${String(g.gm).padStart(2,'0')}-${String(g.gd).padStart(2,'0')}`;const el=$('#'+s.id);if(el){el.dataset.iso=iso;el.value=B49.fmtDate(iso);}B49.jdpClose();};
+B49.openJalali = (id) => B49.jdpToggle(id); // سازگاری با فراخوانی‌های قدیمی
 
 /* ---- payment form ---- */
 B49.paymentForm = async (id) => {
@@ -1823,7 +1879,7 @@ B49.paymentForm = async (id) => {
     ${B49.fld('دوره‌ی حسابداری (jmonth)', B49.jmSelect('pf', row?row.jmonth:null), 'شارژ متعلق به این دوره است، نه تاریخ درج.')}
     <div class="grid-2">${B49.fld('تاریخ پرداخت', B49.jdateField('pf-date', row?(row.payment_date||'').slice(0,10):B49.todayISO()))}
     ${B49.fld('روش پرداخت', `<select id="pf-method" style="width:100%;height:42px">${['card','bank','cash'].map(m=>`<option value="${m}" ${(row?row.method:'card')===m?'selected':''}>${({card:'کارت',bank:'بانک',cash:'نقد'})[m]}</option>`).join('')}</select>`)}</div>
-    ${B49.fld('پروژه (فقط عمرانی)', `<select id="pf-project" style="width:100%;height:42px">${B49.projectOptions(row?row.project_id:null)}</select>`)}
+    ${B49.fld('پروژه (فقط عمرانی)', `<select id="pf-project" style="width:100%;height:42px">${B49.projectOptions(row?row.project_id:null)}</select>`, 'تخصیص پرداخت به پروژه در هر مبلغی مجاز است — گزارش پروژه، وصول‌شده و صادرشده را جدا نشان می‌دهد.')}
     ${B49.fld('یادداشت', `<input id="pf-note" type="text" value="${row?row.note||'':''}" placeholder="اختیاری">`)}`;
   B49.openModal(row?'ویرایش پرداخت':'ثبت پرداخت', body,
     `<button class="btn ghost" onclick="B49.closeModal()">انصراف</button><button class="btn primary" id="pf-ok">${row?'ذخیره':'ثبت'}</button>`, true);
@@ -1832,6 +1888,7 @@ B49.paymentForm = async (id) => {
     const o={ unit_id:+$('#pf-unit').value, amount:B49.moneyVal('pf-amount'), type:$('#pf-type').value, jmonth:B49.jmVal('pf'),
       payment_date:B49.jdateVal('pf-date'), method:$('#pf-method').value, project_id:$('#pf-project').value||null, note:$('#pf-note').value||null };
     if(!o.amount||o.amount<=0){ B49.toast('مبلغ نامعتبر.','err'); return; }
+    if(!o.payment_date){ B49.toast('تاریخ پرداخت را انتخاب کنید.','err'); return; }
     if(o.type==='monthly'&&o.project_id){ B49.toast('پرداخت ماهانه نباید پروژه داشته باشد.','err'); return; }
     $('#pf-ok').disabled=true;
     const reason = row?'ویرایش از پنل':'ثبت از پنل';
@@ -1864,6 +1921,7 @@ B49.expenseForm = async (id) => {
     const o={ title:$('#ef-title').value.trim(), amount:B49.moneyVal('ef-amount'), fund:$('#ef-fund').value, category_id:$('#ef-cat').value||null,
       expense_date:B49.jdateVal('ef-date'), payment_type:$('#ef-method').value, project_id:$('#ef-project').value||null, description:$('#ef-desc').value.trim()||null, jmonth:B49.jmVal('ef') };
     if(!o.title){ B49.toast('عنوان الزامی است.','err'); return; } if(!o.amount||o.amount<=0){ B49.toast('مبلغ نامعتبر.','err'); return; }
+    if(!o.expense_date){ B49.toast('تاریخ هزینه را انتخاب کنید.','err'); return; }
     if(o.fund==='monthly'&&o.project_id){ B49.toast('هزینه ماهانه نباید پروژه داشته باشد.','err'); return; }
     $('#ef-ok').disabled=true; const reason=row?'ویرایش از پنل':'ثبت از پنل';
     const args={p_title:o.title,p_amount:o.amount,p_fund:o.fund,p_category_id:o.category_id?+o.category_id:null,p_expense_date:o.expense_date,p_jmonth:o.jmonth,p_payment_type:o.payment_type,p_reference_no:null,p_project_id:o.project_id?+o.project_id:null,p_receipt_path:null,p_description:o.description,p_reason:reason};
@@ -1887,6 +1945,7 @@ B49.priorDebtForm = async (id) => {
     `<button class="btn ghost" onclick="B49.closeModal()">انصراف</button>${row?`<button class="btn danger" onclick="B49.priorDebtDelete(${row.unit_id})">حذف</button>`:''}<button class="btn primary" id="pd-ok">${row?'ذخیره':'ثبت'}</button>`, true);
   $('#pd-ok').onclick=async()=>{
     const o={ unit_id:+$('#pd-unit').value, monthly_initial:B49.moneyVal('pd-mi')||0, construction_initial:B49.moneyVal('pd-ci')||0, credit_monthly:B49.moneyVal('pd-cm')||0, credit_construction:B49.moneyVal('pd-cc')||0, as_of_date:B49.jdateVal('pd-date'), note:$('#pd-note').value||null };
+    if(!o.as_of_date){ B49.toast('تاریخ اعتبار را انتخاب کنید.','err'); return; }
     $('#pd-ok').disabled=true; const reason=row?'ویرایش از پنل':'ثبت از پنل';
     const res=await B49.api.rpc('save_prior_debt',{p_unit_id:o.unit_id,p_monthly_initial:o.monthly_initial,p_construction_initial:o.construction_initial,p_credit_monthly:o.credit_monthly,p_credit_construction:o.credit_construction,p_as_of_date:o.as_of_date,p_note:o.note,p_reason:reason});
     if(res!==null){ B49.closeModal(); B49.toast('مانده افتتاحیه ذخیره شد.','ok'); await B49.loadCache(); B49.reroute(); }
